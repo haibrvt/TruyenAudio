@@ -1,0 +1,168 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Tag release (ví dụ: v2.3.1 hoặc v2.3.1-test; để trống sẽ tự lấy theo versionName)'
+        required: false
+        default: ''
+        type: string
+      prerelease:
+        description: 'Đánh dấu Pre-release (không kích hoạt tự cập nhật cho bản cũ)'
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: 'Ghi chú phiên bản (tùy chọn)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Restore debug keystore (if configured)
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$HOME/.android/debug.keystore"
+            echo "CUSTOM_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "Restored custom debug.keystore from secret."
+          else
+            echo "CUSTOM_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "No DEBUG_KEYSTORE_BASE64 secret set; using temporary Gradle debug keystore."
+          fi
+
+      - name: Configure local.properties (if secrets configured)
+        env:
+          VIP_LOGIN: ${{ secrets.VIP_LOGIN }}
+          VIP_PASSWORD: ${{ secrets.VIP_PASSWORD }}
+          TELEMETRY_URL: ${{ secrets.TELEMETRY_URL }}
+        run: |
+          python3 - <<'PY'
+          import os
+          entries = [
+              ("vip.login", os.environ.get("VIP_LOGIN", "")),
+              ("vip.password", os.environ.get("VIP_PASSWORD", "")),
+              ("telemetry.url", os.environ.get("TELEMETRY_URL", "")),
+          ]
+          lines = []
+          for k, v in entries:
+              if v:
+                  escaped = v.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "")
+                  lines.append(f"{k}={escaped}\n")
+          if lines:
+              with open("local.properties", "w", encoding="utf-8") as f:
+                  f.writelines(lines)
+              print(f"Wrote {len(lines)} secret keys to local.properties.")
+          else:
+              print("No VIP/telemetry secrets configured; building with empty BuildConfig fields.")
+          PY
+
+      - name: Build Debug APK
+        run: gradle :app:assembleDebug --no-daemon --console=plain
+
+      - name: Prepare APK and release metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" == *-* ]]; then
+              IS_PRE="true"
+            else
+              IS_PRE="false"
+            fi
+          else
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              VER=$(grep -E 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+              TAG="v${VER:-0.0.0}"
+            fi
+            IS_PRE="${INPUT_PRERELEASE:-false}"
+          fi
+
+          APK_NAME="TruyenAudio-${TAG}.apk"
+          mkdir -p build/dist
+          cp app/build/outputs/apk/debug/app-debug.apk "build/dist/${APK_NAME}"
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=build/dist/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+
+          {
+            if [ -n "$INPUT_NOTES" ]; then
+              printf '%s\n' "$INPUT_NOTES"
+            else
+              git log -1 --pretty='format:- %s'
+              printf '\n'
+            fi
+            if [ "${CUSTOM_KEYSTORE}" != "true" ]; then
+              printf '\n> Lưu ý: APK này được ký bằng debug keystore tạm của GitHub Actions (cần gỡ bản cũ nếu khác chữ ký) và chưa cấu hình secret local.properties.\n'
+            fi
+          } > build/dist/release-notes.md
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: ${{ steps.meta.outputs.apk_path }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK_PATH: ${{ steps.meta.outputs.apk_path }}
+          IS_PRE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          TITLE="Truyện Audio ${TAG}"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" -R "$GITHUB_REPOSITORY" --clobber
+            if [ "$IS_PRE" = "true" ]; then
+              gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "$TITLE" --notes-file build/dist/release-notes.md --prerelease
+            else
+              gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --title "$TITLE" --notes-file build/dist/release-notes.md --prerelease=false
+            fi
+          else
+            EXTRA_FLAGS=()
+            if [ "$IS_PRE" = "true" ]; then
+              EXTRA_FLAGS+=(--prerelease)
+            fi
+            gh release create "$TAG" "$APK_PATH" \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes-file build/dist/release-notes.md \
+              "${EXTRA_FLAGS[@]}"
+          fi
