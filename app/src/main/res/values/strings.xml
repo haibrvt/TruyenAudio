@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Truyện Audio</string>
+    <string name="tab_online">Kho truyện</string>
+    <string name="tab_echop">Nguồn Free</string>
+    <string name="tab_offline">Đang nghe</string>
+    <string name="tab_settings">Cài đặt</string>
+</resources>

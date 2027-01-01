@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:icon="@drawable/ic_online"
+        android:id="@+id/nav_online"
+        android:title="@string/tab_online"/>
+    <item
+        android:icon="@drawable/ic_book_audio"
+        android:id="@+id/nav_echop"
+        android:title="@string/tab_echop"/>
+    <item
+        android:icon="@drawable/ic_offline"
+        android:id="@+id/nav_offline"
+        android:title="@string/tab_offline"/>
+    <item
+        android:icon="@drawable/ic_settings"
+        android:id="@+id/nav_settings"
+        android:title="@string/tab_settings"/>
+</menu>

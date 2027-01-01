@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:gravity="top"
+    android:orientation="horizontal"
+    android:background="@drawable/bg_card"
+    android:padding="12dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp">
+    <TextView
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="@color/text_secondary"
+        android:gravity="center"
+        android:id="@+id/tvChapterIndex"
+        android:background="@color/bg_surface_alt"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:text="1"/>
+    <LinearLayout
+        android:orientation="vertical"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="10dp"
+        android:layout_marginRight="10dp"
+        android:layout_weight="1"
+        android:layout_marginHorizontal="10dp">
+        <TextView
+            android:textSize="14sp"
+            android:textColor="@color/text_primary"
+            android:id="@+id/tvChapterTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"/>
+        <TextView
+            android:textSize="11sp"
+            android:textColor="@color/text_muted"
+            android:id="@+id/tvChapterMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"/>
+    </LinearLayout>
+    <ImageButton
+        android:id="@+id/btnDeleteChapter"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:visibility="gone"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:src="@drawable/ic_delete"
+        android:contentDescription="Xóa tập"
+        app:tint="@color/text_muted"/>
+</LinearLayout>
