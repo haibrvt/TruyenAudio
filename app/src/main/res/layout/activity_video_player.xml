@@ -26,6 +26,23 @@
         android:layout_gravity="center"
         android:visibility="gone" />
 
+    <TextView
+        android:id="@+id/tvHoldSpeedBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="60dp"
+        android:background="@drawable/bg_speed_badge"
+        android:clickable="false"
+        android:focusable="false"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:text="» 2x"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/videoTopBar"
         android:layout_width="match_parent"
@@ -68,6 +85,28 @@
             android:text="1.0x"
             android:textColor="#FFFFFF"
             android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnVideoResizeMode"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp"
+            android:text="Phóng đầy"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/btnVideoFullscreen"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Xem ngang toàn màn hình"
+            android:src="@drawable/ic_fullscreen"
+            android:visibility="gone"
+            app:tint="#FFFFFF" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnVideoNext"

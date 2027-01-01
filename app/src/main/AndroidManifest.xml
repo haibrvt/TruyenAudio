@@ -32,7 +32,7 @@
 
         <activity
             android:name=".ui.VideoPlayerActivity"
-            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.TruyenAudio" />
 

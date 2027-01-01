@@ -18,8 +18,8 @@ android {
         applicationId = "com.personal.truyenaudio"
         minSdk = 24
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.3.3"
+        versionCode = 16
+        versionName = "2.3.4"
         buildConfigField("String", "GITHUB_REPO", "\"haibrvt/TruyenAudio\"")
         buildConfigField("String", "VIP_LOGIN", "\"${localProps.getProperty("vip.login", "")}\"")
         buildConfigField("String", "VIP_PASSWORD", "\"${localProps.getProperty("vip.password", "")}\"")
