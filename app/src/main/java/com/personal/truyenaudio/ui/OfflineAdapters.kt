@@ -86,7 +86,8 @@ class StoryAdapter(
                 b.tvStoryResume.visibility = View.GONE
             }
 
-            b.btnDeleteStory.visibility = if (story.isAppManaged) View.VISIBLE else View.GONE
+            val canDelete = story.isAppManaged || story.appFolderPath?.startsWith("online://") == true
+            b.btnDeleteStory.visibility = if (canDelete) View.VISIBLE else View.GONE
             b.btnDeleteStory.setOnClickListener { onDelete(story) }
             b.root.setOnClickListener { onClick(story) }
         }

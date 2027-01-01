@@ -1987,6 +1987,15 @@ class MainActivity : AppCompatActivity() {
             .setTitle(if (isOnlineOnly) "Gỡ khỏi Đang nghe?" else "Xóa bộ truyện?")
             .setMessage(msg)
             .setPositiveButton(if (isOnlineOnly) "Gỡ" else "Xóa") { _, _ ->
+                if (activePlayingStory?.id == story.id) {
+                    mediaController?.let { c ->
+                        c.stop()
+                        c.clearMediaItems()
+                    }
+                    activePlayingStory = null
+                    activePlayingCatalogStory = null
+                    updatePlaybackUi()
+                }
                 lifecycleScope.launch(Dispatchers.IO) {
                     val onlineUrl = story.appFolderPath?.removePrefix("online://").orEmpty()
                     prefs.removeListeningStory(story.id, onlineUrl, story.title)
