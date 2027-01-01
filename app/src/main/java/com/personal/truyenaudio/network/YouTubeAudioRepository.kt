@@ -33,6 +33,7 @@ data class ResolvedVideoStream(
 class YouTubeAudioRepository {
 
     private val nextPageCache = ConcurrentHashMap<String, Page>()
+    private val facebookRepo = FacebookVideoRepository()
 
     suspend fun fetchCatalog(
         query: String,
@@ -127,8 +128,13 @@ class YouTubeAudioRepository {
         page: Int
     ): CatalogPage = withContext(Dispatchers.IO) {
         val trimmedQuery = query.trim()
-        if (isTikTokUrl(trimmedQuery)) {
-            val resolved = resolveTikTokUrl(trimmedQuery)
+        val extractedUrl = FacebookVideoRepository.extractFirstUrl(trimmedQuery)
+        if (extractedUrl != null && FacebookVideoRepository.isFacebookUrl(extractedUrl)) {
+            return@withContext facebookRepo.fetchCatalogForUrl(extractedUrl)
+        }
+        val tiktokCandidate = extractedUrl?.takeIf { isTikTokUrl(it) } ?: trimmedQuery.takeIf { isTikTokUrl(it) }
+        if (tiktokCandidate != null) {
+            val resolved = resolveTikTokUrl(tiktokCandidate)
             val videoId = extractTikTokVideoId(resolved)
             val handle = TIKTOK_HANDLE_REGEX.find(resolved)?.groupValues?.getOrNull(1)
             val title = when {
@@ -149,8 +155,9 @@ class YouTubeAudioRepository {
         }
 
         ensureInit()
-        if (isYouTubeUrl(trimmedQuery)) {
-            val cat = fetchCatalog(trimmedQuery, "", 1)
+        val ytCandidate = extractedUrl?.takeIf { isYouTubeUrl(it) } ?: trimmedQuery.takeIf { isYouTubeUrl(it) }
+        if (ytCandidate != null) {
+            val cat = fetchCatalog(ytCandidate, "", 1)
             val tagged = cat.stories.map { story ->
                 val cleanGenre = story.genreLabel.trim()
                 val newGenre = when {

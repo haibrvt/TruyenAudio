@@ -3,6 +3,7 @@ package com.personal.truyenaudio.ui
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -55,6 +56,7 @@ import com.personal.truyenaudio.network.CatalogRepository
 import com.personal.truyenaudio.network.CatalogStory
 import com.personal.truyenaudio.network.DeviceTelemetryManager
 import com.personal.truyenaudio.network.EchopRepository
+import com.personal.truyenaudio.network.FacebookVideoRepository
 import com.personal.truyenaudio.network.GenreOption
 import com.personal.truyenaudio.network.RemoteStoryDetail
 import com.personal.truyenaudio.network.TruyenAudioOrgRepository
@@ -100,6 +102,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var truyenAudioSbsRepo: TruyenAudioSbsRepository
     private lateinit var audioStoryStoreRepo: AudioStoryStoreRepository
     private lateinit var youTubeRepo: YouTubeAudioRepository
+    private lateinit var facebookRepo: FacebookVideoRepository
     private lateinit var appUpdater: AppUpdater
     private lateinit var deviceTelemetry: DeviceTelemetryManager
     private lateinit var downloader: AudioFileDownloader
@@ -212,6 +215,7 @@ class MainActivity : AppCompatActivity() {
         truyenAudioSbsRepo = TruyenAudioSbsRepository()
         audioStoryStoreRepo = AudioStoryStoreRepository()
         youTubeRepo = YouTubeAudioRepository()
+        facebookRepo = FacebookVideoRepository()
         appUpdater = AppUpdater(this)
         deviceTelemetry = DeviceTelemetryManager(applicationContext)
         downloader = AudioFileDownloader(
@@ -237,6 +241,13 @@ class MainActivity : AppCompatActivity() {
         refreshDeviceStats(sendHeartbeat = true)
         checkAppUpdate(silent = true)
         mainHandler.post(playerTickRunnable)
+        handleIncomingShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShareIntent(intent)
     }
 
     override fun onResume() {
@@ -316,13 +327,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun isTikTokUrl(url: String): Boolean = YouTubeAudioRepository.isTikTokUrl(url)
 
+    private fun isFacebookUrl(url: String): Boolean = FacebookVideoRepository.isFacebookUrl(url)
+
     private fun isFreeSourceUrl(url: String): Boolean {
         return url.contains("echop.site", ignoreCase = true) ||
             url.contains("truyenaudio.org", ignoreCase = true) ||
             url.contains("truyenaudio.sbs", ignoreCase = true) ||
             url.contains("audiostory.store", ignoreCase = true) ||
             isYouTubeUrl(url) ||
-            isTikTokUrl(url)
+            isTikTokUrl(url) ||
+            isFacebookUrl(url)
     }
 
     private fun isFreeSourceActive(): Boolean = activeSource != CatalogSource.TRUYEN_REVIEW_HAY
@@ -343,6 +357,7 @@ class MainActivity : AppCompatActivity() {
         url.contains("truyenaudio.sbs", ignoreCase = true) -> "TruyenAudio.sbs"
         url.contains("audiostory.store", ignoreCase = true) -> "AudioStory"
         isTikTokUrl(url) -> "TikTok"
+        isFacebookUrl(url) -> "Facebook"
         isYouTubeUrl(url) -> "YouTube"
         else -> "Nguồn Free"
     }
@@ -431,10 +446,18 @@ class MainActivity : AppCompatActivity() {
             suppressFreeSourceChipReload = false
         }
 
+        val isShortDrama = target == CatalogSource.SHORT_DRAMA
         binding.freeSourceBar.visibility = if (isFree) View.VISIBLE else View.GONE
         binding.tvCatalogHeader.text = sourceLabelFor(target)
         binding.chipStatusFull.visibility = if (isFree) View.GONE else View.VISIBLE
         binding.chipStatusOngoing.visibility = if (isFree) View.GONE else View.VISIBLE
+        binding.chipStatusDownloaded.visibility = if (isShortDrama) View.GONE else View.VISIBLE
+        binding.chipBrowseFacebook.visibility = if (isShortDrama) View.VISIBLE else View.GONE
+        binding.etSearch.hint = if (isShortDrama) {
+            "Tìm phim ngắn hoặc dán link YT / TikTok / FB..."
+        } else {
+            "Tìm truyện trên tất cả nguồn..."
+        }
 
         val showGenre = target == CatalogSource.TRUYEN_REVIEW_HAY ||
             target == CatalogSource.TRUYEN_AUDIO_ORG ||
@@ -454,7 +477,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (isFree && (currentStatus == "completed" || currentStatus == "ongoing")) {
+        if ((isFree && (currentStatus == "completed" || currentStatus == "ongoing")) ||
+            (isShortDrama && currentStatus == "downloaded")
+        ) {
             currentStatus = ""
             suppressStatusChipReload = true
             binding.chipGroupStatus.check(R.id.chipStatusAll)
@@ -513,6 +538,8 @@ class MainActivity : AppCompatActivity() {
                 when {
                     isTikTokUrl(story.url) ->
                         launchTikTokShortDrama(story.url, story.title, story.coverUrl)
+                    isFacebookUrl(story.url) ->
+                        launchFacebookShortDrama(story.url, story.title, story.coverUrl)
                     !story.url.startsWith("http") || !isNetworkAvailable() ->
                         openLocalStoryFromCatalog(story)
                     else -> openRemoteStoryDetail(story, isShortDrama = isShortDramaStory(story))
@@ -604,6 +631,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.chipGenre.setOnClickListener { showGenreFilterDialog() }
+        binding.chipBrowseFacebook.setOnClickListener {
+            mediaController?.pause()
+            FacebookBrowseActivity.launch(this)
+        }
         binding.chipSort.setOnClickListener { showSortFilterDialog() }
         binding.chipMarkedFilter.setOnClickListener { showMarkedFilterDialog() }
         updateMarkedFilterChip()
@@ -780,8 +811,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private suspend fun searchAllSources(query: String, forceRefresh: Boolean): Pair<CatalogPage, Int> {
-        if (isTikTokUrl(query)) {
-            return youTubeRepo.fetchShortDramaCatalog(query, "", 1) to 1
+        val extractedUrl = FacebookVideoRepository.extractFirstUrl(query)
+        if (extractedUrl != null && (
+                isTikTokUrl(extractedUrl) ||
+                    isFacebookUrl(extractedUrl) ||
+                    (activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(extractedUrl))
+                )
+        ) {
+            return youTubeRepo.fetchShortDramaCatalog(extractedUrl, "", 1) to 1
         }
         val defaultOrder = listOf(
             CatalogSource.YOUTUBE,
@@ -1672,12 +1709,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isShortDramaStory(story: CatalogStory): Boolean {
-        if (isTikTokUrl(story.url)) return true
+        if (isTikTokUrl(story.url) || isFacebookUrl(story.url)) return true
         val genre = story.genreLabel.trim()
         if (genre.startsWith("Phim ngắn", ignoreCase = true) ||
             genre.startsWith("[Phim ngắn]", ignoreCase = true) ||
             genre.startsWith("TikTok", ignoreCase = true) ||
-            genre.startsWith("[TikTok]", ignoreCase = true)
+            genre.startsWith("[TikTok]", ignoreCase = true) ||
+            genre.startsWith("Facebook", ignoreCase = true) ||
+            genre.startsWith("[Facebook]", ignoreCase = true)
         ) {
             return true
         }
@@ -1686,10 +1725,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun videoStoryIdFor(title: String, url: String): String {
-        return if (isTikTokUrl(url)) {
-            "video_tiktok_${YouTubeAudioRepository.extractTikTokVideoId(url) ?: url.hashCode()}"
-        } else {
-            "video_${libraryManager.getStoryDir(title).name}"
+        return when {
+            isTikTokUrl(url) ->
+                "video_tiktok_${YouTubeAudioRepository.extractTikTokVideoId(url) ?: url.hashCode()}"
+            isFacebookUrl(url) ->
+                "video_fb_${FacebookVideoRepository.extractFacebookVideoId(url) ?: url.hashCode()}"
+            else ->
+                "video_${libraryManager.getStoryDir(title).name}"
         }
     }
 
@@ -1728,6 +1770,87 @@ class MainActivity : AppCompatActivity() {
             storyId = storyId,
             startPositionMs = 0L
         )
+    }
+
+    private fun launchFacebookShortDrama(
+        url: String,
+        title: String,
+        coverUrl: String?,
+        existingStoryId: String? = null
+    ) {
+        val storyId = existingStoryId?.takeIf { it.isNotBlank() } ?: videoStoryIdFor(title, url)
+        val savedProgress = prefs.getProgress(storyId)
+        val rawPosMs = savedProgress?.positionMs ?: 0L
+        val savedDurMs = savedProgress?.durationMs ?: 0L
+        val startPosMs = if (savedDurMs > 0L && rawPosMs >= savedDurMs - 5_000L) {
+            0L
+        } else {
+            rawPosMs.coerceAtLeast(0L)
+        }
+        mediaController?.pause()
+        prefs.saveProgress(storyId, url, title, startPosMs, savedDurMs, sync = true)
+        prefs.addOrUpdateListeningStory(
+            id = storyId,
+            url = url,
+            title = title,
+            coverUrl = coverUrl,
+            sourceLabel = "Facebook",
+            chapterCountText = "Xem trực tiếp",
+            isVideo = true
+        )
+        loadOfflineLibrary()
+        VideoPlayerActivity.launch(
+            context = this,
+            urls = listOf(url),
+            titles = listOf(title),
+            startIndex = 0,
+            storyId = storyId,
+            startPositionMs = startPosMs
+        )
+    }
+
+    private fun handleIncomingShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        intent.action = null
+        if (sharedText.isBlank()) return
+        val extractedUrl = FacebookVideoRepository.extractFirstUrl(sharedText) ?: return
+
+        when {
+            isFacebookUrl(extractedUrl) -> {
+                switchCatalogSource(CatalogSource.SHORT_DRAMA)
+                lifecycleScope.launch {
+                    val info = withTimeoutOrNull(6_000L) {
+                        runCatching { facebookRepo.resolveVideoInfo(extractedUrl) }.getOrNull()
+                    }
+                    val targetUrl = info?.canonicalUrl ?: extractedUrl
+                    val targetTitle = info?.title ?: "Video Facebook"
+                    launchFacebookShortDrama(targetUrl, targetTitle, info?.coverUrl)
+                }
+            }
+            isTikTokUrl(extractedUrl) -> {
+                switchCatalogSource(CatalogSource.SHORT_DRAMA)
+                val videoId = YouTubeAudioRepository.extractTikTokVideoId(extractedUrl)
+                val title = if (!videoId.isNullOrBlank()) "TikTok Video $videoId" else "Video TikTok"
+                launchTikTokShortDrama(extractedUrl, title, null)
+            }
+            isYouTubeUrl(extractedUrl) -> {
+                lastFreeSource = CatalogSource.SHORT_DRAMA
+                binding.bottomNav.selectedItemId = R.id.nav_echop
+                if (activeSource != CatalogSource.SHORT_DRAMA) {
+                    switchCatalogSource(CatalogSource.SHORT_DRAMA)
+                }
+                val story = CatalogStory(
+                    url = extractedUrl,
+                    title = "Phim ngắn YouTube",
+                    coverUrl = null,
+                    isFull = true,
+                    chapterCountText = "Xem trực tiếp",
+                    genreLabel = "Phim ngắn"
+                )
+                openRemoteStoryDetail(story, isShortDrama = true)
+            }
+        }
     }
 
     private fun launchShortDramaVideo(detail: RemoteStoryDetail, startIndex: Int) {
@@ -2071,8 +2194,10 @@ class MainActivity : AppCompatActivity() {
             for (entry in listeningEntries) {
                 val entryIsVideo = entry.isVideo ||
                     isTikTokUrl(entry.url) ||
+                    isFacebookUrl(entry.url) ||
                     entry.sourceLabel.equals("Phim ngắn", ignoreCase = true) ||
-                    entry.sourceLabel.equals("TikTok", ignoreCase = true)
+                    entry.sourceLabel.equals("TikTok", ignoreCase = true) ||
+                    entry.sourceLabel.equals("Facebook", ignoreCase = true)
                 val normTitle = entry.title.trim().lowercase(Locale.ROOT)
                 if (seenIds.contains(entry.id) || seenTitles.contains(entryIsVideo to normTitle)) continue
                 if (entry.url.isBlank()) continue
@@ -2136,6 +2261,15 @@ class MainActivity : AppCompatActivity() {
         if (!videoUrl.isNullOrBlank()) {
             if (isTikTokUrl(videoUrl)) {
                 launchTikTokShortDrama(
+                    url = videoUrl,
+                    title = story.title,
+                    coverUrl = story.coverUri?.toString(),
+                    existingStoryId = story.id
+                )
+                return
+            }
+            if (isFacebookUrl(videoUrl)) {
+                launchFacebookShortDrama(
                     url = videoUrl,
                     title = story.title,
                     coverUrl = story.coverUri?.toString(),

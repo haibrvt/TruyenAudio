@@ -6,7 +6,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -14,6 +17,7 @@ import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -22,6 +26,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.personal.truyenaudio.data.AppPrefs
 import com.personal.truyenaudio.databinding.ActivityVideoPlayerBinding
+import com.personal.truyenaudio.network.FacebookVideoRepository
 import com.personal.truyenaudio.network.YouTubeAudioRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,6 +38,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityVideoPlayerBinding
     private lateinit var prefs: AppPrefs
     private val youTubeRepo = YouTubeAudioRepository()
+    private val facebookRepo = FacebookVideoRepository()
     private var exoPlayer: ExoPlayer? = null
 
     private var episodeUrls: ArrayList<String> = arrayListOf()
@@ -41,6 +47,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var storyId: String = ""
     private var pendingSeekPosMs: Long = 0L
     private var streamPreparedForCurrentEpisode: Boolean = false
+    private var activeFacebookFallbackUrl: String? = null
     private var resolveJob: Job? = null
     private val speeds = listOf(1.0f, 1.25f, 1.5f, 2.0f)
     private var speedIndex = 0
@@ -82,8 +89,48 @@ class VideoPlayerActivity : AppCompatActivity() {
         exoPlayer?.setPlaybackSpeed(spd)
     }
 
+    private fun ensureExoPlayer(): ExoPlayer {
+        exoPlayer?.let { return it }
+        return ExoPlayer.Builder(this).build().also { player ->
+            exoPlayer = player
+            binding.videoPlayerView.player = player
+            player.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (!isPlaying) {
+                        saveVideoProgress(sync = false)
+                    }
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        if (currentIndex + 1 < episodeUrls.size) {
+                            playEpisode(currentIndex + 1, isInitial = false)
+                        } else {
+                            saveVideoProgress(sync = true)
+                        }
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    val fbUrl = activeFacebookFallbackUrl
+                    if (fbUrl != null) {
+                        activeFacebookFallbackUrl = null
+                        playFacebookWebView(fbUrl)
+                    } else {
+                        Toast.makeText(
+                            this@VideoPlayerActivity,
+                            "Không phát được video: ${error.message ?: "Lỗi phát"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            })
+        }
+    }
+
     private fun playEpisode(index: Int, isInitial: Boolean = false) {
         resolveJob?.cancel()
+        activeFacebookFallbackUrl = null
         currentIndex = index.coerceIn(0, episodeUrls.lastIndex)
         if (!isInitial) {
             pendingSeekPosMs = 0L
@@ -100,10 +147,10 @@ class VideoPlayerActivity : AppCompatActivity() {
             saveVideoProgress(sync = true, forceZero = true)
         }
 
-        if (YouTubeAudioRepository.isTikTokUrl(rawUrl)) {
-            playTikTok(rawUrl)
-        } else {
-            playYouTubeDirect(rawUrl)
+        when {
+            YouTubeAudioRepository.isTikTokUrl(rawUrl) -> playTikTok(rawUrl)
+            FacebookVideoRepository.isFacebookUrl(rawUrl) -> playFacebook(rawUrl)
+            else -> playYouTubeDirect(rawUrl)
         }
     }
 
@@ -144,6 +191,105 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     @OptIn(UnstableApi::class)
+    private fun playFacebook(rawUrl: String) {
+        binding.tiktokWebView.visibility = View.GONE
+        binding.tiktokWebView.loadUrl("about:blank")
+        binding.videoPlayerView.visibility = View.VISIBLE
+        binding.btnVideoSpeed.visibility = View.VISIBLE
+        binding.videoLoading.visibility = View.VISIBLE
+
+        val player = ensureExoPlayer()
+        resolveJob = lifecycleScope.launch {
+            try {
+                val info = runCatching { facebookRepo.resolveVideoInfo(rawUrl) }.getOrNull()
+                if (!isActive) return@launch
+                val canonicalUrl = info?.canonicalUrl ?: rawUrl
+                if (info != null && info.title.isNotBlank() && !info.title.equals("Video Facebook", ignoreCase = true)) {
+                    val existingTitle = episodeTitles.getOrNull(currentIndex).orEmpty()
+                    if (existingTitle.isBlank() ||
+                        existingTitle.startsWith("Video Facebook", ignoreCase = true) ||
+                        existingTitle.startsWith("Facebook", ignoreCase = true)
+                    ) {
+                        if (currentIndex < episodeTitles.size) {
+                            episodeTitles[currentIndex] = info.title
+                        }
+                        binding.tvVideoTitle.text = info.title
+                    }
+                }
+
+                activeFacebookFallbackUrl = canonicalUrl
+                val stream = runCatching { facebookRepo.resolveDirectVideoUrl(canonicalUrl) }.getOrNull()
+                if (!isActive) return@launch
+
+                if (stream != null) {
+                    val factory = DefaultHttpDataSource.Factory()
+                        .setUserAgent(FacebookVideoRepository.MOBILE_UA)
+                        .setAllowCrossProtocolRedirects(true)
+                    val mediaSource = ProgressiveMediaSource.Factory(factory)
+                        .createMediaSource(MediaItem.fromUri(stream.videoUrl))
+                    player.setMediaSource(mediaSource)
+                    val seekPos = pendingSeekPosMs
+                    pendingSeekPosMs = 0L
+                    if (seekPos > 0L) {
+                        player.seekTo(seekPos)
+                    }
+                    player.setPlaybackSpeed(speeds[speedIndex])
+                    player.prepare()
+                    streamPreparedForCurrentEpisode = true
+                    player.play()
+                    binding.videoLoading.visibility = View.GONE
+                } else {
+                    activeFacebookFallbackUrl = null
+                    playFacebookWebView(canonicalUrl)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                activeFacebookFallbackUrl = null
+                playFacebookWebView(rawUrl)
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun playFacebookWebView(canonicalUrl: String) {
+        exoPlayer?.stop()
+        streamPreparedForCurrentEpisode = false
+        binding.videoPlayerView.visibility = View.GONE
+        binding.btnVideoSpeed.visibility = View.GONE
+        binding.tiktokWebView.visibility = View.VISIBLE
+        binding.videoLoading.visibility = View.VISIBLE
+
+        val web = binding.tiktokWebView
+        val cookies = CookieManager.getInstance()
+        cookies.setAcceptCookie(true)
+        cookies.setAcceptThirdPartyCookies(web, true)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        web.settings.userAgentString = FacebookVideoRepository.MOBILE_UA
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString().orEmpty()
+                return !(url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                val safeUrl = url.orEmpty()
+                return !(safeUrl.startsWith("http://", ignoreCase = true) || safeUrl.startsWith("https://", ignoreCase = true))
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                binding.videoLoading.visibility = View.GONE
+            }
+        }
+        web.loadUrl(FacebookVideoRepository.buildEmbedUrl(canonicalUrl, autoplay = true))
+    }
+
+    @OptIn(UnstableApi::class)
     private fun playYouTubeDirect(rawUrl: String) {
         binding.tiktokWebView.visibility = View.GONE
         binding.tiktokWebView.loadUrl("about:blank")
@@ -151,33 +297,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding.btnVideoSpeed.visibility = View.VISIBLE
         binding.videoLoading.visibility = View.VISIBLE
 
-        if (exoPlayer == null) {
-            exoPlayer = ExoPlayer.Builder(this).build().also { player ->
-                binding.videoPlayerView.player = player
-                player.addListener(object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        if (!isPlaying) {
-                            saveVideoProgress(sync = false)
-                        }
-                    }
-
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_ENDED) {
-                            if (currentIndex + 1 < episodeUrls.size) {
-                                playEpisode(currentIndex + 1, isInitial = false)
-                            } else {
-                                saveVideoProgress(sync = true)
-                            }
-                        }
-                    }
-                })
-            }
-        }
-
+        val player = ensureExoPlayer()
         resolveJob = lifecycleScope.launch {
             try {
                 val resolved = youTubeRepo.resolveDirectVideoStream(rawUrl)
-                val player = exoPlayer ?: return@launch
+                if (!isActive) return@launch
                 if (resolved.audioUrl != null) {
                     val factory = DefaultHttpDataSource.Factory()
                         .setAllowCrossProtocolRedirects(true)
@@ -216,14 +340,14 @@ class VideoPlayerActivity : AppCompatActivity() {
         if (storyId.isBlank()) return
         val url = episodeUrls.getOrNull(currentIndex) ?: return
         val title = episodeTitles.getOrNull(currentIndex).orEmpty().ifBlank { "Video ${currentIndex + 1}" }
-        val isTikTok = YouTubeAudioRepository.isTikTokUrl(url)
+        val isWebPlayback = binding.tiktokWebView.visibility == View.VISIBLE || YouTubeAudioRepository.isTikTokUrl(url)
         val player = exoPlayer
         val posMs = when {
-            forceZero || isTikTok -> 0L
+            forceZero || isWebPlayback -> 0L
             streamPreparedForCurrentEpisode && player != null -> player.currentPosition.coerceAtLeast(0L)
             else -> pendingSeekPosMs.coerceAtLeast(0L)
         }
-        val durMs = if (!isTikTok && streamPreparedForCurrentEpisode && player != null && player.duration > 0L) {
+        val durMs = if (!isWebPlayback && streamPreparedForCurrentEpisode && player != null && player.duration > 0L) {
             player.duration
         } else {
             0L

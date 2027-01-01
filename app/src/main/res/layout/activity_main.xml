@@ -248,6 +248,14 @@
                             android:layout_marginStart="8dp"
                             style="@style/Widget.Material3.Chip.Assist"/>
                         <com.google.android.material.chip.Chip
+                            android:id="@+id/chipBrowseFacebook"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Facebook Watch / Reels"
+                            android:visibility="gone"
+                            android:layout_marginStart="8dp"
+                            style="@style/Widget.Material3.Chip.Assist"/>
+                        <com.google.android.material.chip.Chip
                             android:id="@+id/chipSort"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
