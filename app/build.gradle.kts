@@ -18,11 +18,12 @@ android {
         applicationId = "com.personal.truyenaudio"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.1.1"
+        versionCode = 10
+        versionName = "2.2.0"
         buildConfigField("String", "GITHUB_REPO", "\"haibrvt/TruyenAudio\"")
         buildConfigField("String", "VIP_LOGIN", "\"${localProps.getProperty("vip.login", "")}\"")
         buildConfigField("String", "VIP_PASSWORD", "\"${localProps.getProperty("vip.password", "")}\"")
+        buildConfigField("String", "TELEMETRY_URL", "\"${localProps.getProperty("telemetry.url", "")}\"")
     }
 
     buildTypes {
@@ -77,4 +78,7 @@ dependencies {
     // YouTube Audio extraction (no API key)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.26.5")
+
+    // Daily background device heartbeat
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

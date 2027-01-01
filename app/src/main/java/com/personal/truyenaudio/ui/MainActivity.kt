@@ -53,6 +53,7 @@ import com.personal.truyenaudio.network.AudioStoryStoreRepository
 import com.personal.truyenaudio.network.CatalogPage
 import com.personal.truyenaudio.network.CatalogRepository
 import com.personal.truyenaudio.network.CatalogStory
+import com.personal.truyenaudio.network.DeviceTelemetryManager
 import com.personal.truyenaudio.network.EchopRepository
 import com.personal.truyenaudio.network.GenreOption
 import com.personal.truyenaudio.network.RemoteStoryDetail
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioStoryStoreRepo: AudioStoryStoreRepository
     private lateinit var youTubeRepo: YouTubeAudioRepository
     private lateinit var appUpdater: AppUpdater
+    private lateinit var deviceTelemetry: DeviceTelemetryManager
     private lateinit var downloader: AudioFileDownloader
     private var activeSource = CatalogSource.TRUYEN_REVIEW_HAY
     private var lastFreeSource = CatalogSource.ECHOP
@@ -209,6 +211,7 @@ class MainActivity : AppCompatActivity() {
         audioStoryStoreRepo = AudioStoryStoreRepository()
         youTubeRepo = YouTubeAudioRepository()
         appUpdater = AppUpdater(this)
+        deviceTelemetry = DeviceTelemetryManager(applicationContext)
         downloader = AudioFileDownloader(
             this,
             libraryManager,
@@ -228,6 +231,8 @@ class MainActivity : AppCompatActivity() {
         connectMediaController()
         loadOfflineLibrary()
         startInitialCatalogAndAuth()
+        DeviceTelemetryManager.scheduleDailyHeartbeat(this)
+        refreshDeviceStats(sendHeartbeat = true)
         checkAppUpdate(silent = true)
         mainHandler.post(playerTickRunnable)
     }
@@ -385,6 +390,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.nav_settings -> {
                     refreshSettingsSummary()
+                    refreshDeviceStats(sendHeartbeat = false)
                     showTab(2)
                 }
             }
@@ -2527,10 +2533,40 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun refreshDeviceStats(sendHeartbeat: Boolean, showToast: Boolean = false) {
+        if (BuildConfig.TELEMETRY_URL.isBlank()) {
+            binding.tvSettingsDevicesSummary.text = "Chưa cấu hình liên kết thống kê thiết bị."
+            binding.tvSettingsDevicesList.visibility = View.GONE
+            return
+        }
+        lifecycleScope.launch {
+            val stats = runCatching {
+                if (sendHeartbeat) deviceTelemetry.sendHeartbeatAndFetchStats()
+                else deviceTelemetry.fetchStatsOnly()
+            }.getOrNull()
+            if (stats != null) {
+                binding.tvSettingsDevicesSummary.text =
+                    "Đang hoạt động (3 ngày qua): ${stats.activeCount} máy\nTổng máy từng cài: ${stats.totalCount} máy"
+                if (stats.activeModels.isNotEmpty()) {
+                    binding.tvSettingsDevicesList.visibility = View.VISIBLE
+                    binding.tvSettingsDevicesList.text = stats.activeModels.joinToString("\n") { "• $it" }
+                } else {
+                    binding.tvSettingsDevicesList.visibility = View.GONE
+                }
+                if (showToast) {
+                    Toast.makeText(this@MainActivity, "Đã cập nhật danh sách máy", Toast.LENGTH_SHORT).show()
+                }
+            } else if (showToast) {
+                Toast.makeText(this@MainActivity, "Không tải được thống kê thiết bị", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun setupSettingsUi() {
         val ver = BuildConfig.VERSION_NAME.substringBefore('-')
         binding.tvSettingsUpdateStatus.text = "Phiên bản hiện tại: v$ver"
         binding.tvVersionInfo.text = "Truyện Audio v$ver • github.com/${BuildConfig.GITHUB_REPO}"
+        binding.btnRefreshDevices.setOnClickListener { refreshDeviceStats(sendHeartbeat = true, showToast = true) }
         binding.btnCheckUpdate.setOnClickListener { checkAppUpdate(silent = false) }
         binding.btnSettingsTimer.setOnClickListener { showSleepTimerDialog() }
         binding.btnSettingsAddFolder.setOnClickListener { folderPickerLauncher.launch(null) }

@@ -882,6 +882,44 @@
                         android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:text="Thiết bị đang cài"/>
+                    <TextView
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary"
+                        android:id="@+id/tvSettingsDevicesSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Đang tải thống kê thiết bị..."/>
+                    <TextView
+                        android:textSize="12sp"
+                        android:textColor="@color/accent_purple_light"
+                        android:id="@+id/tvSettingsDevicesList"
+                        android:visibility="gone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"/>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRefreshDevices"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Làm mới danh sách máy"
+                        style="@style/Widget.Material3.Button.OutlinedButton"/>
+                </LinearLayout>
+                <LinearLayout
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_card"
+                    android:padding="16dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp">
+                    <TextView
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:text="Cập nhật ứng dụng"/>
                     <TextView
                         android:textSize="12sp"
