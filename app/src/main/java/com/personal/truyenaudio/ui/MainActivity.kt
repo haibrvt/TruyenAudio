@@ -86,7 +86,8 @@ class MainActivity : AppCompatActivity() {
         TRUYEN_AUDIO_ORG,
         TRUYEN_AUDIO_SBS,
         AUDIO_STORY,
-        YOUTUBE
+        YOUTUBE,
+        SHORT_DRAMA
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -308,12 +309,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun isYouTubeUrl(url: String): Boolean = YouTubeAudioRepository.isYouTubeUrl(url)
 
+    private fun isTikTokUrl(url: String): Boolean = YouTubeAudioRepository.isTikTokUrl(url)
+
     private fun isFreeSourceUrl(url: String): Boolean {
         return url.contains("echop.site", ignoreCase = true) ||
             url.contains("truyenaudio.org", ignoreCase = true) ||
             url.contains("truyenaudio.sbs", ignoreCase = true) ||
             url.contains("audiostory.store", ignoreCase = true) ||
-            isYouTubeUrl(url)
+            isYouTubeUrl(url) ||
+            isTikTokUrl(url)
     }
 
     private fun isFreeSourceActive(): Boolean = activeSource != CatalogSource.TRUYEN_REVIEW_HAY
@@ -325,6 +329,7 @@ class MainActivity : AppCompatActivity() {
         CatalogSource.TRUYEN_AUDIO_SBS -> "TruyenAudio.sbs"
         CatalogSource.AUDIO_STORY -> "AudioStory"
         CatalogSource.YOUTUBE -> "YouTube Audio"
+        CatalogSource.SHORT_DRAMA -> "Phim ngắn"
     }
 
     private fun sourceLabelForUrl(url: String): String = when {
@@ -332,6 +337,7 @@ class MainActivity : AppCompatActivity() {
         url.contains("truyenaudio.org", ignoreCase = true) -> "TruyenAudio.org"
         url.contains("truyenaudio.sbs", ignoreCase = true) -> "TruyenAudio.sbs"
         url.contains("audiostory.store", ignoreCase = true) -> "AudioStory"
+        isTikTokUrl(url) -> "TikTok"
         isYouTubeUrl(url) -> "YouTube"
         else -> "Nguồn Free"
     }
@@ -343,6 +349,7 @@ class MainActivity : AppCompatActivity() {
         CatalogSource.TRUYEN_AUDIO_SBS -> "truyenaudio.sbs"
         CatalogSource.AUDIO_STORY -> "audiostory.store"
         CatalogSource.YOUTUBE -> "youtube.com"
+        CatalogSource.SHORT_DRAMA -> "Video trực tuyến"
     }
 
     private fun updateAuthStatusUi() {
@@ -412,6 +419,7 @@ class MainActivity : AppCompatActivity() {
                 CatalogSource.TRUYEN_AUDIO_SBS -> R.id.chipSourceTruyenAudioSbs
                 CatalogSource.AUDIO_STORY -> R.id.chipSourceAudioStory
                 CatalogSource.YOUTUBE -> R.id.chipSourceYouTube
+                CatalogSource.SHORT_DRAMA -> R.id.chipSourceShortDrama
                 else -> R.id.chipSourceEchop
             }
             binding.chipGroupFreeSource.check(chipId)
@@ -426,7 +434,8 @@ class MainActivity : AppCompatActivity() {
         val showGenre = target == CatalogSource.TRUYEN_REVIEW_HAY ||
             target == CatalogSource.TRUYEN_AUDIO_ORG ||
             target == CatalogSource.TRUYEN_AUDIO_SBS ||
-            target == CatalogSource.YOUTUBE
+            target == CatalogSource.YOUTUBE ||
+            target == CatalogSource.SHORT_DRAMA
         binding.chipGenre.visibility = if (showGenre) View.VISIBLE else View.GONE
 
         if (changed) {
@@ -496,10 +505,14 @@ class MainActivity : AppCompatActivity() {
             markProvider = { story -> prefs.getStoryMark(story.url, story.title) },
             onMenuClick = { story -> showStoryMarkDialog(story) },
             onClick = { story ->
-                if (!story.url.startsWith("http") || !isNetworkAvailable()) {
-                    openLocalStoryFromCatalog(story)
-                } else {
-                    openRemoteStoryDetail(story)
+                when {
+                    isTikTokUrl(story.url) -> {
+                        mediaController?.pause()
+                        VideoPlayerActivity.launch(this, listOf(story.url), listOf(story.title), 0)
+                    }
+                    !story.url.startsWith("http") || !isNetworkAvailable() ->
+                        openLocalStoryFromCatalog(story)
+                    else -> openRemoteStoryDetail(story)
                 }
             }
         )
@@ -511,6 +524,10 @@ class MainActivity : AppCompatActivity() {
             onQuickDownload = { ch ->
                 val detail = currentRemoteDetail ?: return@RemoteChapterAdapter
                 when {
+                    activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url) -> {
+                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
+                        launchShortDramaVideo(detail, idx)
+                    }
                     isYouTubeUrl(detail.url) -> {
                         val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
                         streamYouTubeChapter(detail, idx)
@@ -524,6 +541,10 @@ class MainActivity : AppCompatActivity() {
             onPlayDownloaded = { ch ->
                 val detail = currentRemoteDetail ?: return@RemoteChapterAdapter
                 when {
+                    activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url) -> {
+                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
+                        launchShortDramaVideo(detail, idx)
+                    }
                     isYouTubeUrl(detail.url) -> {
                         val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
                         streamYouTubeChapter(detail, idx)
@@ -546,6 +567,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.chipSourceTruyenAudioSbs -> CatalogSource.TRUYEN_AUDIO_SBS
                 R.id.chipSourceAudioStory -> CatalogSource.AUDIO_STORY
                 R.id.chipSourceYouTube -> CatalogSource.YOUTUBE
+                R.id.chipSourceShortDrama -> CatalogSource.SHORT_DRAMA
                 else -> CatalogSource.ECHOP
             }
             switchCatalogSource(target)
@@ -745,9 +767,13 @@ class MainActivity : AppCompatActivity() {
         CatalogSource.TRUYEN_AUDIO_SBS -> "TruyenAudio.sbs"
         CatalogSource.AUDIO_STORY -> "AudioStory"
         CatalogSource.YOUTUBE -> "YouTube"
+        CatalogSource.SHORT_DRAMA -> "Phim ngắn"
     }
 
     private suspend fun searchAllSources(query: String, forceRefresh: Boolean): Pair<CatalogPage, Int> {
+        if (isTikTokUrl(query)) {
+            return youTubeRepo.fetchShortDramaCatalog(query, "", 1) to 1
+        }
         val defaultOrder = listOf(
             CatalogSource.YOUTUBE,
             CatalogSource.TRUYEN_REVIEW_HAY,
@@ -792,6 +818,11 @@ class MainActivity : AppCompatActivity() {
                                     page = 1
                                 )
                                 CatalogSource.YOUTUBE -> youTubeRepo.fetchCatalog(
+                                    query = query,
+                                    genreSlug = "",
+                                    page = 1
+                                )
+                                CatalogSource.SHORT_DRAMA -> youTubeRepo.fetchShortDramaCatalog(
                                     query = query,
                                     genreSlug = "",
                                     page = 1
@@ -880,6 +911,11 @@ class MainActivity : AppCompatActivity() {
                             page = currentPage
                         )
                         CatalogSource.YOUTUBE -> youTubeRepo.fetchCatalog(
+                            query = "",
+                            genreSlug = currentGenreSlug,
+                            page = currentPage
+                        )
+                        CatalogSource.SHORT_DRAMA -> youTubeRepo.fetchShortDramaCatalog(
                             query = "",
                             genreSlug = currentGenreSlug,
                             page = currentPage
@@ -1243,7 +1279,8 @@ class MainActivity : AppCompatActivity() {
 
         val isEchop = isFreeSourceUrl(story.url)
         val isYt = isYouTubeUrl(story.url)
-        binding.btnDownloadAllStory.visibility = if (isEchop && !isYt) View.GONE else View.VISIBLE
+        val isShortDramaMode = activeSource == CatalogSource.SHORT_DRAMA
+        binding.btnDownloadAllStory.visibility = if (isShortDramaMode || (isEchop && !isYt)) View.GONE else View.VISIBLE
         binding.btnDownloadAllStory.text = if (isYt) "Tải về Offline" else "Tải trọn bộ"
         binding.btnSelectRange.visibility = if (isEchop) View.GONE else View.VISIBLE
         binding.btnToggleSelectAll.visibility = if (isEchop) View.GONE else View.VISIBLE
@@ -1358,7 +1395,14 @@ class MainActivity : AppCompatActivity() {
                 updateToggleSelectAllLabel()
 
                 if (isFreeSource && detail.chapters.isNotEmpty()) {
-                    if (isYouTubeUrl(detail.url)) {
+                    if (activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url)) {
+                        binding.btnDownloadAllStory.visibility = View.GONE
+                        binding.btnSelectRange.visibility = View.GONE
+                        binding.btnToggleSelectAll.visibility = View.GONE
+                        if (detail.chapters.size == 1) {
+                            launchShortDramaVideo(detail, 0)
+                        }
+                    } else if (isYouTubeUrl(detail.url)) {
                         val multiEp = detail.chapters.size > 1
                         binding.btnSelectRange.visibility = if (multiEp) View.VISIBLE else View.GONE
                         binding.btnToggleSelectAll.visibility = if (multiEp) View.VISIBLE else View.GONE
@@ -1567,6 +1611,15 @@ class MainActivity : AppCompatActivity() {
             libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)?.absolutePath == playingPath
         }?.chapterNumber ?: (resolvedIdx + 1)
         prefetchNextFreeChapter(detail, playingChapterNum)
+    }
+
+    private fun launchShortDramaVideo(detail: RemoteStoryDetail, startIndex: Int) {
+        mediaController?.pause()
+        val urls = detail.chapters.map { it.downloadUrl.removePrefix("yt://") }
+        val titles = detail.chapters.map { ch ->
+            if (detail.chapters.size > 1) "${ch.chapterNumber}. ${ch.title}" else ch.title
+        }
+        VideoPlayerActivity.launch(this, urls, titles, startIndex)
     }
 
     private fun streamYouTubeChapter(detail: RemoteStoryDetail, chapterIndex: Int) {

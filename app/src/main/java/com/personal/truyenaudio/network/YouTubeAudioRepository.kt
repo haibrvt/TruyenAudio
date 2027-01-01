@@ -18,10 +18,17 @@ import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import okhttp3.OkHttpClient as RawOkHttpClient
+import okhttp3.Request as RawRequest
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+data class ResolvedVideoStream(
+    val videoUrl: String,
+    val audioUrl: String?
+)
 
 class YouTubeAudioRepository {
 
@@ -105,7 +112,7 @@ class YouTubeAudioRepository {
             nextPageCache.remove(searchQuery)
         }
 
-        val stories = groupSearchItems(infoPage.items)
+        val stories = groupSearchItems(infoPage.items, minDurationSec = 60L, labelPrefix = "YouTube")
         CatalogPage(
             stories = stories,
             genres = DEFAULT_GENRES,
@@ -114,15 +121,126 @@ class YouTubeAudioRepository {
         )
     }
 
-    private fun groupSearchItems(items: List<InfoItem>): List<CatalogStory> {
+    suspend fun fetchShortDramaCatalog(
+        query: String,
+        genreSlug: String,
+        page: Int
+    ): CatalogPage = withContext(Dispatchers.IO) {
+        val trimmedQuery = query.trim()
+        if (isTikTokUrl(trimmedQuery)) {
+            val resolved = resolveTikTokUrl(trimmedQuery)
+            val videoId = extractTikTokVideoId(resolved)
+            val handle = TIKTOK_HANDLE_REGEX.find(resolved)?.groupValues?.getOrNull(1)
+            val title = when {
+                !handle.isNullOrBlank() && !videoId.isNullOrBlank() -> "TikTok @$handle ($videoId)"
+                !handle.isNullOrBlank() -> "TikTok @$handle"
+                !videoId.isNullOrBlank() -> "TikTok Video $videoId"
+                else -> "Video TikTok"
+            }
+            val story = CatalogStory(
+                url = resolved,
+                title = title,
+                coverUrl = null,
+                isFull = true,
+                chapterCountText = "Xem trực tiếp",
+                genreLabel = "TikTok"
+            )
+            return@withContext CatalogPage(listOf(story), SHORT_DRAMA_GENRES, 1, false)
+        }
+
+        ensureInit()
+        if (isYouTubeUrl(trimmedQuery)) {
+            val cat = fetchCatalog(trimmedQuery, "", 1)
+            return@withContext cat.copy(genres = SHORT_DRAMA_GENRES)
+        }
+
+        val searchQuery = when {
+            trimmedQuery.isNotBlank() -> {
+                if (trimmedQuery.contains("phim", ignoreCase = true) ||
+                    trimmedQuery.contains("drama", ignoreCase = true)
+                ) {
+                    trimmedQuery
+                } else {
+                    "$trimmedQuery phim ngắn"
+                }
+            }
+            genreSlug.isNotBlank() -> {
+                if (genreSlug.equals("silkendrama", ignoreCase = true)) {
+                    "silkendrama phim ngắn vietsub"
+                } else {
+                    "phim ngắn $genreSlug thuyết minh full"
+                }
+            }
+            else -> "phim ngắn trung quốc thuyết minh full"
+        }
+
+        val safePage = page.coerceAtLeast(1)
+        val extractor = ServiceList.YouTube.getSearchExtractor(searchQuery)
+        val infoPage = if (safePage == 1) {
+            extractor.fetchPage()
+            extractor.initialPage
+        } else {
+            val prevNext = nextPageCache[searchQuery]
+            if (prevNext != null) {
+                extractor.getPage(prevNext)
+            } else {
+                extractor.fetchPage()
+                extractor.initialPage
+            }
+        }
+
+        val next = infoPage.nextPage
+        if (next != null && Page.isValid(next)) {
+            nextPageCache[searchQuery] = next
+        } else {
+            nextPageCache.remove(searchQuery)
+        }
+
+        val stories = groupSearchItems(infoPage.items, minDurationSec = 30L, labelPrefix = "Phim ngắn")
+        CatalogPage(
+            stories = stories,
+            genres = SHORT_DRAMA_GENRES,
+            currentPage = safePage,
+            hasNextPage = infoPage.hasNextPage()
+        )
+    }
+
+    suspend fun resolveTikTokUrl(rawUrl: String): String = withContext(Dispatchers.IO) {
+        val clean = rawUrl.trim()
+        if (!clean.contains("vt.tiktok.com", ignoreCase = true) &&
+            !clean.contains("vm.tiktok.com", ignoreCase = true)
+        ) {
+            return@withContext clean
+        }
+        runCatching {
+            val client = RawOkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build()
+            val req = RawRequest.Builder()
+                .url(clean)
+                .header("User-Agent", DESKTOP_UA)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                resp.request.url.toString()
+            }
+        }.getOrDefault(clean)
+    }
+
+    private fun groupSearchItems(
+        items: List<InfoItem>,
+        minDurationSec: Long = 60L,
+        labelPrefix: String = "YouTube"
+    ): List<CatalogStory> {
         val result = mutableListOf<CatalogStory>()
         val playlists = items.filterIsInstance<PlaylistInfoItem>()
         for (pl in playlists) {
-            mapItemToCatalogStory(pl)?.let { result.add(it) }
+            mapItemToCatalogStory(pl, minDurationSec, labelPrefix)?.let { result.add(it) }
         }
 
         val streams = items.filterIsInstance<StreamInfoItem>()
-            .filter { it.duration > 60L && !it.url.isNullOrBlank() && it.name.isNotBlank() }
+            .filter { it.duration > minDurationSec && !it.url.isNullOrBlank() && it.name.isNotBlank() }
 
         val groups = mutableListOf<MutableList<StreamInfoItem>>()
         for (s in streams) {
@@ -147,7 +265,7 @@ class YouTubeAudioRepository {
 
         for (grp in groups) {
             if (grp.size == 1) {
-                mapItemToCatalogStory(grp[0])?.let { result.add(it) }
+                mapItemToCatalogStory(grp[0], minDurationSec, labelPrefix)?.let { result.add(it) }
             } else {
                 val sorted = grp.sortedWith(
                     compareBy<StreamInfoItem> { extractEpisodeNumber(it.name) }
@@ -162,7 +280,7 @@ class YouTubeAudioRepository {
                         coverUrl = first.thumbnails.lastOrNull()?.url,
                         isFull = true,
                         chapterCountText = "${sorted.size}+ Tập",
-                        genreLabel = "YouTube • ${first.uploaderName.orEmpty()}".trimEnd(' ', '•')
+                        genreLabel = "$labelPrefix • ${first.uploaderName.orEmpty()}".trimEnd(' ', '•')
                     )
                 )
             }
@@ -368,10 +486,50 @@ class YouTubeAudioRepository {
         Pair(preferred.content, ext)
     }
 
-    private fun mapItemToCatalogStory(item: InfoItem): CatalogStory? {
+    suspend fun resolveDirectVideoStream(ytUrl: String): ResolvedVideoStream = withContext(Dispatchers.IO) {
+        ensureInit()
+        val videoUrl = ytUrl.removePrefix("yt://").trim()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+
+        val progressive = info.videoStreams.filter { !it.content.isNullOrBlank() }
+        val goodProg = progressive
+            .filter { it.height >= 720 || it.getResolution().contains("720") }
+            .maxByOrNull { it.height }
+        if (goodProg != null) {
+            return@withContext ResolvedVideoStream(goodProg.content, null)
+        }
+
+        val videoOnly = info.videoOnlyStreams.filter { !it.content.isNullOrBlank() }
+        val audioOnly = info.audioStreams.filter { !it.content.isNullOrBlank() }
+        val bestVideo = videoOnly
+            .filter { it.height in 360..720 }
+            .sortedWith(
+                compareByDescending<org.schabi.newpipe.extractor.stream.VideoStream> {
+                    it.format?.suffix.equals("mp4", ignoreCase = true)
+                }.thenByDescending { it.height }
+            )
+            .firstOrNull()
+        val bestAudio = audioOnly
+            .filter { it.format?.suffix.equals("m4a", ignoreCase = true) }
+            .maxByOrNull { it.averageBitrate }
+            ?: audioOnly.maxByOrNull { it.averageBitrate }
+        if (bestVideo != null && bestAudio != null) {
+            return@withContext ResolvedVideoStream(bestVideo.content, bestAudio.content)
+        }
+
+        val fallbackProg = progressive.maxByOrNull { it.height }
+            ?: throw IllegalStateException("Không tìm thấy luồng video YouTube")
+        ResolvedVideoStream(fallbackProg.content, null)
+    }
+
+    private fun mapItemToCatalogStory(
+        item: InfoItem,
+        minDurationSec: Long = 60L,
+        labelPrefix: String = "YouTube"
+    ): CatalogStory? {
         return when (item) {
             is StreamInfoItem -> {
-                if (item.duration <= 60L) return null // Skip live streams & short clips.
+                if (item.duration <= minDurationSec) return null
                 val url = item.url ?: return null
                 CatalogStory(
                     url = url,
@@ -379,7 +537,7 @@ class YouTubeAudioRepository {
                     coverUrl = item.thumbnails.lastOrNull()?.url,
                     isFull = true,
                     chapterCountText = formatDurationShort(item.duration),
-                    genreLabel = "YouTube • ${item.uploaderName.orEmpty()}".trimEnd(' ', '•')
+                    genreLabel = "$labelPrefix • ${item.uploaderName.orEmpty()}".trimEnd(' ', '•')
                 )
             }
             is PlaylistInfoItem -> {
@@ -391,7 +549,7 @@ class YouTubeAudioRepository {
                     coverUrl = item.thumbnails.lastOrNull()?.url,
                     isFull = true,
                     chapterCountText = countText,
-                    genreLabel = "YouTube • ${item.uploaderName.orEmpty()}".trimEnd(' ', '•')
+                    genreLabel = "$labelPrefix • ${item.uploaderName.orEmpty()}".trimEnd(' ', '•')
                 )
             }
             else -> null
@@ -489,6 +647,26 @@ class YouTubeAudioRepository {
                 url.contains("youtube.com/playlist", ignoreCase = true) ||
                 url.contains("m.youtube.com/", ignoreCase = true)
         }
+
+        private val TIKTOK_VIDEO_ID_REGEX = Regex("/video/(\\d+)")
+        private val TIKTOK_HANDLE_REGEX = Regex("tiktok\\.com/@([^/?#]+)", RegexOption.IGNORE_CASE)
+
+        fun isTikTokUrl(url: String): Boolean {
+            return url.contains("tiktok.com/", ignoreCase = true)
+        }
+
+        fun extractTikTokVideoId(url: String): String? =
+            TIKTOK_VIDEO_ID_REGEX.find(url)?.groupValues?.getOrNull(1)
+
+        val SHORT_DRAMA_GENRES = listOf(
+            GenreOption("tổng tài", "Tổng Tài"),
+            GenreOption("cổ trang", "Cổ Trang"),
+            GenreOption("xuyên không", "Xuyên Không"),
+            GenreOption("ngược tâm", "Ngược Tâm"),
+            GenreOption("học đường", "Học Đường"),
+            GenreOption("trùng sinh", "Trùng Sinh"),
+            GenreOption("silkendrama", "SilkenDrama")
+        )
 
         private val EPISODE_NUM_REGEX = Regex(
             "(?:tập|tap|phần|phan|chương|chuong|ep\\.?|p\\.?)\\s*(\\d+)",

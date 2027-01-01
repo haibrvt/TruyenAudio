@@ -150,6 +150,12 @@
                             android:layout_height="wrap_content"
                             android:text="YouTube Audio"
                             style="@style/Widget.Material3.Chip.Filter"/>
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipSourceShortDrama"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Phim ngắn"
+                            style="@style/Widget.Material3.Chip.Filter"/>
                     </com.google.android.material.chip.ChipGroup>
                 </HorizontalScrollView>
                 <LinearLayout

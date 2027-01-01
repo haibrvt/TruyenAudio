@@ -30,6 +30,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.VideoPlayerActivity"
+            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/Theme.TruyenAudio" />
+
         <service
             android:name=".service.OfflinePlaybackService"
             android:exported="true"
