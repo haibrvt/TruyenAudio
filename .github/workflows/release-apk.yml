@@ -50,9 +50,11 @@ jobs:
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             mkdir -p "$HOME/.android"
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$HOME/.android/debug.keystore"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "ci-debug.keystore"
+            cp "ci-debug.keystore" "$HOME/.android/debug.keystore"
             echo "CUSTOM_KEYSTORE=true" >> "$GITHUB_ENV"
             echo "Restored custom debug.keystore from secret."
+            keytool -list -v -keystore ci-debug.keystore -storepass android | grep -E "SHA1:|SHA256:" || true
           else
             echo "CUSTOM_KEYSTORE=false" >> "$GITHUB_ENV"
             echo "No DEBUG_KEYSTORE_BASE64 secret set; using temporary Gradle debug keystore."
