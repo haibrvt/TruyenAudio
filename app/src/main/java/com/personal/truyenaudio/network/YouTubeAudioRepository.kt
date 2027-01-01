@@ -151,7 +151,17 @@ class YouTubeAudioRepository {
         ensureInit()
         if (isYouTubeUrl(trimmedQuery)) {
             val cat = fetchCatalog(trimmedQuery, "", 1)
-            return@withContext cat.copy(genres = SHORT_DRAMA_GENRES)
+            val tagged = cat.stories.map { story ->
+                val cleanGenre = story.genreLabel.trim()
+                val newGenre = when {
+                    cleanGenre.startsWith("YouTube", ignoreCase = true) ->
+                        "Phim ngắn" + cleanGenre.substring("YouTube".length)
+                    cleanGenre.isBlank() -> "Phim ngắn"
+                    else -> cleanGenre
+                }
+                story.copy(genreLabel = newGenre)
+            }
+            return@withContext cat.copy(stories = tagged, genres = SHORT_DRAMA_GENRES)
         }
 
         val searchQuery = when {
@@ -290,7 +300,8 @@ class YouTubeAudioRepository {
 
     suspend fun fetchStoryDetail(
         storyUrl: String,
-        fallbackCover: String?
+        fallbackCover: String?,
+        labelPrefix: String = "YouTube"
     ): RemoteStoryDetail = withContext(Dispatchers.IO) {
         ensureInit()
         if (storyUrl.contains("list=")) {
@@ -331,7 +342,7 @@ class YouTubeAudioRepository {
                 title = info.name.ifBlank { "Playlist YouTube" },
                 coverUrl = info.thumbnails.lastOrNull()?.url ?: fallbackCover,
                 statusLabel = "FULL",
-                genresLabel = "YouTube • ${info.uploaderName.orEmpty()}".trimEnd(' ', '•'),
+                genresLabel = "$labelPrefix • ${info.uploaderName.orEmpty()}".trimEnd(' ', '•'),
                 listensLabel = "${chapters.size} tập",
                 description = info.description?.content.orEmpty(),
                 chapters = chapters
@@ -359,9 +370,10 @@ class YouTubeAudioRepository {
             if (baseTitle.length >= 8) {
                 val relatedItems = info.relatedItems
                 val matchingPlaylists = mutableListOf<PlaylistInfoItem>()
+                val minDurationSec = if (labelPrefix == "Phim ngắn") 30L else 60L
 
                 fun considerStream(item: StreamInfoItem) {
-                    if (item.duration <= 60L) return
+                    if (item.duration <= minDurationSec) return
                     val itemUploader = item.uploaderName.orEmpty().trim().lowercase(Locale.ROOT)
                     if (uploaderLower.isNotBlank() && itemUploader.isNotBlank() && itemUploader != uploaderLower) return
                     if (isSameStory(baseTitle, extractBaseStoryTitle(item.name))) {
@@ -454,7 +466,7 @@ class YouTubeAudioRepository {
             val displayTitle = if (chapters.size > 1 && baseTitle.length >= 8) {
                 baseTitle
             } else {
-                info.name.ifBlank { "Audio YouTube" }
+                info.name.ifBlank { if (labelPrefix == "Phim ngắn") "Phim ngắn" else "Audio YouTube" }
             }
             val listensText = if (chapters.size > 1) "${chapters.size} tập" else durationLabel
 
@@ -463,7 +475,7 @@ class YouTubeAudioRepository {
                 title = displayTitle,
                 coverUrl = info.thumbnails.lastOrNull()?.url ?: fallbackCover,
                 statusLabel = "FULL",
-                genresLabel = "YouTube • $uploader".trimEnd(' ', '•'),
+                genresLabel = "$labelPrefix • $uploader".trimEnd(' ', '•'),
                 listensLabel = listensText,
                 description = info.description?.content.orEmpty(),
                 chapters = chapters

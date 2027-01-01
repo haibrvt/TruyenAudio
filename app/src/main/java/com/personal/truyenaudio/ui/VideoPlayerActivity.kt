@@ -20,19 +20,28 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.personal.truyenaudio.data.AppPrefs
 import com.personal.truyenaudio.databinding.ActivityVideoPlayerBinding
 import com.personal.truyenaudio.network.YouTubeAudioRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class VideoPlayerActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityVideoPlayerBinding
+    private lateinit var prefs: AppPrefs
     private val youTubeRepo = YouTubeAudioRepository()
     private var exoPlayer: ExoPlayer? = null
 
     private var episodeUrls: ArrayList<String> = arrayListOf()
     private var episodeTitles: ArrayList<String> = arrayListOf()
     private var currentIndex: Int = 0
+    private var storyId: String = ""
+    private var pendingSeekPosMs: Long = 0L
+    private var streamPreparedForCurrentEpisode: Boolean = false
+    private var resolveJob: Job? = null
     private val speeds = listOf(1.0f, 1.25f, 1.5f, 2.0f)
     private var speedIndex = 0
 
@@ -42,15 +51,18 @@ class VideoPlayerActivity : AppCompatActivity() {
         binding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        prefs = AppPrefs(this)
         episodeUrls = intent.getStringArrayListExtra(EXTRA_URLS) ?: arrayListOf()
         episodeTitles = intent.getStringArrayListExtra(EXTRA_TITLES) ?: arrayListOf()
         currentIndex = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, (episodeUrls.size - 1).coerceAtLeast(0))
+        storyId = intent.getStringExtra(EXTRA_STORY_ID).orEmpty()
+        pendingSeekPosMs = intent.getLongExtra(EXTRA_START_POSITION_MS, 0L).coerceAtLeast(0L)
 
         binding.btnVideoBack.setOnClickListener { finish() }
         binding.btnVideoSpeed.setOnClickListener { cycleSpeed() }
         binding.btnVideoNext.setOnClickListener {
             if (currentIndex + 1 < episodeUrls.size) {
-                playEpisode(currentIndex + 1)
+                playEpisode(currentIndex + 1, isInitial = false)
             }
         }
 
@@ -60,7 +72,7 @@ class VideoPlayerActivity : AppCompatActivity() {
             return
         }
 
-        playEpisode(currentIndex)
+        playEpisode(currentIndex, isInitial = true)
     }
 
     private fun cycleSpeed() {
@@ -70,12 +82,23 @@ class VideoPlayerActivity : AppCompatActivity() {
         exoPlayer?.setPlaybackSpeed(spd)
     }
 
-    private fun playEpisode(index: Int) {
+    private fun playEpisode(index: Int, isInitial: Boolean = false) {
+        resolveJob?.cancel()
         currentIndex = index.coerceIn(0, episodeUrls.lastIndex)
+        if (!isInitial) {
+            pendingSeekPosMs = 0L
+        }
+        streamPreparedForCurrentEpisode = false
         val rawUrl = episodeUrls[currentIndex]
         val title = episodeTitles.getOrNull(currentIndex).orEmpty().ifBlank { "Video ${currentIndex + 1}" }
         binding.tvVideoTitle.text = title
         binding.btnVideoNext.visibility = if (currentIndex + 1 < episodeUrls.size) View.VISIBLE else View.GONE
+
+        if (!isInitial) {
+            saveVideoProgress(sync = true, forceZero = true)
+        } else if (YouTubeAudioRepository.isTikTokUrl(rawUrl)) {
+            saveVideoProgress(sync = true, forceZero = true)
+        }
 
         if (YouTubeAudioRepository.isTikTokUrl(rawUrl)) {
             playTikTok(rawUrl)
@@ -103,15 +126,20 @@ class VideoPlayerActivity : AppCompatActivity() {
             }
         }
 
-        lifecycleScope.launch {
-            val resolved = runCatching { youTubeRepo.resolveTikTokUrl(rawUrl) }.getOrDefault(rawUrl)
-            val videoId = YouTubeAudioRepository.extractTikTokVideoId(resolved)
-            val targetUrl = if (!videoId.isNullOrBlank()) {
-                "https://www.tiktok.com/player/v1/$videoId?autoplay=1&music_info=1&description=1"
-            } else {
-                resolved
+        resolveJob = lifecycleScope.launch {
+            try {
+                val resolved = runCatching { youTubeRepo.resolveTikTokUrl(rawUrl) }.getOrDefault(rawUrl)
+                if (!isActive) return@launch
+                val videoId = YouTubeAudioRepository.extractTikTokVideoId(resolved)
+                val targetUrl = if (!videoId.isNullOrBlank()) {
+                    "https://www.tiktok.com/player/v1/$videoId?autoplay=1&music_info=1&description=1"
+                } else {
+                    resolved
+                }
+                web.loadUrl(targetUrl)
+            } catch (e: CancellationException) {
+                throw e
             }
-            web.loadUrl(targetUrl)
         }
     }
 
@@ -127,16 +155,26 @@ class VideoPlayerActivity : AppCompatActivity() {
             exoPlayer = ExoPlayer.Builder(this).build().also { player ->
                 binding.videoPlayerView.player = player
                 player.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (!isPlaying) {
+                            saveVideoProgress(sync = false)
+                        }
+                    }
+
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_ENDED && currentIndex + 1 < episodeUrls.size) {
-                            playEpisode(currentIndex + 1)
+                        if (playbackState == Player.STATE_ENDED) {
+                            if (currentIndex + 1 < episodeUrls.size) {
+                                playEpisode(currentIndex + 1, isInitial = false)
+                            } else {
+                                saveVideoProgress(sync = true)
+                            }
                         }
                     }
                 })
             }
         }
 
-        lifecycleScope.launch {
+        resolveJob = lifecycleScope.launch {
             try {
                 val resolved = youTubeRepo.resolveDirectVideoStream(rawUrl)
                 val player = exoPlayer ?: return@launch
@@ -151,9 +189,17 @@ class VideoPlayerActivity : AppCompatActivity() {
                 } else {
                     player.setMediaItem(MediaItem.fromUri(resolved.videoUrl))
                 }
+                val seekPos = pendingSeekPosMs
+                pendingSeekPosMs = 0L
+                if (seekPos > 0L) {
+                    player.seekTo(seekPos)
+                }
                 player.setPlaybackSpeed(speeds[speedIndex])
                 player.prepare()
+                streamPreparedForCurrentEpisode = true
                 player.play()
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 Toast.makeText(
                     this@VideoPlayerActivity,
@@ -166,12 +212,34 @@ class VideoPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun saveVideoProgress(sync: Boolean = false, forceZero: Boolean = false) {
+        if (storyId.isBlank()) return
+        val url = episodeUrls.getOrNull(currentIndex) ?: return
+        val title = episodeTitles.getOrNull(currentIndex).orEmpty().ifBlank { "Video ${currentIndex + 1}" }
+        val isTikTok = YouTubeAudioRepository.isTikTokUrl(url)
+        val player = exoPlayer
+        val posMs = when {
+            forceZero || isTikTok -> 0L
+            streamPreparedForCurrentEpisode && player != null -> player.currentPosition.coerceAtLeast(0L)
+            else -> pendingSeekPosMs.coerceAtLeast(0L)
+        }
+        val durMs = if (!isTikTok && streamPreparedForCurrentEpisode && player != null && player.duration > 0L) {
+            player.duration
+        } else {
+            0L
+        }
+        prefs.saveProgress(storyId, url, title, posMs, durMs, sync = sync)
+    }
+
     override fun onPause() {
         super.onPause()
+        saveVideoProgress(sync = true)
         exoPlayer?.pause()
     }
 
     override fun onDestroy() {
+        saveVideoProgress(sync = true)
+        resolveJob?.cancel()
         exoPlayer?.release()
         exoPlayer = null
         binding.tiktokWebView.destroy()
@@ -182,17 +250,23 @@ class VideoPlayerActivity : AppCompatActivity() {
         private const val EXTRA_URLS = "extra_urls"
         private const val EXTRA_TITLES = "extra_titles"
         private const val EXTRA_INDEX = "extra_index"
+        private const val EXTRA_STORY_ID = "extra_story_id"
+        private const val EXTRA_START_POSITION_MS = "extra_start_position_ms"
 
         fun launch(
             context: Context,
             urls: List<String>,
             titles: List<String>,
-            startIndex: Int = 0
+            startIndex: Int = 0,
+            storyId: String = "",
+            startPositionMs: Long = 0L
         ) {
             val intent = Intent(context, VideoPlayerActivity::class.java).apply {
                 putStringArrayListExtra(EXTRA_URLS, ArrayList(urls))
                 putStringArrayListExtra(EXTRA_TITLES, ArrayList(titles))
                 putExtra(EXTRA_INDEX, startIndex)
+                putExtra(EXTRA_STORY_ID, storyId)
+                putExtra(EXTRA_START_POSITION_MS, startPositionMs)
             }
             context.startActivity(intent)
         }

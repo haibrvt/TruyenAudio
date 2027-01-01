@@ -13,7 +13,8 @@ data class ListeningStoryEntry(
     val coverUrl: String?,
     val sourceLabel: String,
     val chapterCountText: String,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    val isVideo: Boolean = false
 )
 
 data class StoryProgress(
@@ -342,7 +343,8 @@ class AppPrefs(context: Context) {
         title: String,
         coverUrl: String?,
         sourceLabel: String,
-        chapterCountText: String
+        chapterCountText: String,
+        isVideo: Boolean = false
     ) {
         if (id.isBlank() || title.isBlank()) return
         val json = JSONObject().apply {
@@ -353,6 +355,7 @@ class AppPrefs(context: Context) {
             put("sourceLabel", sourceLabel)
             put("chapterCountText", chapterCountText)
             put("updatedAtMs", System.currentTimeMillis())
+            put("isVideo", isVideo)
         }
         listeningPrefs.edit().putString(id, json.toString()).apply()
     }
@@ -392,7 +395,8 @@ class AppPrefs(context: Context) {
                     coverUrl = cover.takeIf { it.isNotBlank() },
                     sourceLabel = obj.optString("sourceLabel", "Đang nghe"),
                     chapterCountText = obj.optString("chapterCountText", ""),
-                    updatedAtMs = obj.optLong("updatedAtMs", 0L)
+                    updatedAtMs = obj.optLong("updatedAtMs", 0L),
+                    isVideo = obj.optBoolean("isVideo", false)
                 )
             )
         }

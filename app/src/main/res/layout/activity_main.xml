@@ -316,7 +316,7 @@
                                 android:id="@+id/btnCatalogGoOffline"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Mở Đang nghe"/>
+                                android:text="Mở Nghe &amp; Xem"/>
                         </LinearLayout>
                     </LinearLayout>
                 </FrameLayout>
@@ -621,7 +621,7 @@
                     android:id="@+id/tvOfflineHeader"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="Đang nghe"
+                    android:text="Đang nghe &amp; Xem"
                     android:maxLines="1"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"/>
@@ -680,7 +680,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Chưa có truyện nào đang nghe"/>
+                        android:text="Chưa có truyện hoặc phim nào"/>
                     <TextView
                         android:textSize="13sp"
                         android:textColor="@color/text_secondary"
@@ -688,7 +688,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Mở bất kỳ truyện nào ở Kho truyện hoặc Nguồn Free để nghe — truyện sẽ tự lưu vào đây để bạn nghe tiếp."/>
+                        android:text="Mở bất kỳ truyện hoặc phim ngắn nào ở Kho truyện / Nguồn Free — sẽ tự lưu vào đây để bạn nghe hoặc xem tiếp."/>
                     <LinearLayout
                         android:orientation="horizontal"
                         android:layout_width="wrap_content"

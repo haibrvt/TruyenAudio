@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.personal.truyenaudio.R
 import com.personal.truyenaudio.data.AppPrefs
+import com.personal.truyenaudio.data.StoryProgress
 import com.personal.truyenaudio.databinding.ItemCatalogStoryBinding
 import com.personal.truyenaudio.databinding.ItemRemoteChapterBinding
 import com.personal.truyenaudio.download.DownloadableChapter
@@ -124,13 +125,34 @@ class RemoteChapterAdapter(
     private var items: List<DownloadableChapter> = emptyList()
     private var downloadedIds: Set<Long> = emptySet()
     private val selectedIds = LinkedHashSet<Long>()
+    private var watchMode: Boolean = false
+    private var watchProgress: StoryProgress? = null
 
-    fun submitChapters(chapters: List<DownloadableChapter>, downloaded: Set<Long>) {
+    fun submitChapters(
+        chapters: List<DownloadableChapter>,
+        downloaded: Set<Long>,
+        watchMode: Boolean = false,
+        watchProgress: StoryProgress? = null
+    ) {
         items = chapters
-        downloadedIds = downloaded
-        selectedIds.removeAll(downloaded)
+        this.watchMode = watchMode
+        this.watchProgress = watchProgress
+        if (watchMode) {
+            downloadedIds = emptySet()
+            selectedIds.clear()
+        } else {
+            downloadedIds = downloaded
+            selectedIds.removeAll(downloaded)
+        }
         notifyDataSetChanged()
         onSelectionChanged(selectedIds.size)
+    }
+
+    fun updateWatchProgress(progress: StoryProgress?) {
+        watchProgress = progress
+        if (watchMode) {
+            notifyDataSetChanged()
+        }
     }
 
     fun updateDownloadedIds(downloaded: Set<Long>) {
@@ -201,8 +223,44 @@ class RemoteChapterAdapter(
 
     inner class VH(private val b: ItemRemoteChapterBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(ch: DownloadableChapter) {
-            val isDownloaded = downloadedIds.contains(ch.id)
             b.tvRemoteChapterTitle.text = "${ch.chapterNumber}. ${ch.title}"
+            if (watchMode) {
+                b.cbChapterSelect.setOnCheckedChangeListener(null)
+                b.cbChapterSelect.isChecked = false
+                b.cbChapterSelect.visibility = View.GONE
+                b.btnDownloadOne.visibility = View.GONE
+                b.btnDownloadOne.setOnClickListener(null)
+                b.btnPlayDownloaded.visibility = View.VISIBLE
+
+                val cleanUrl = ch.downloadUrl.removePrefix("yt://")
+                val isCurrentWatched = watchProgress?.let { p ->
+                    p.chapterId == cleanUrl || p.chapterId == ch.downloadUrl
+                } == true
+
+                if (isCurrentWatched) {
+                    val posMs = watchProgress?.positionMs ?: 0L
+                    val timePart = if (posMs > 0L) " (${formatDuration(posMs)})" else ""
+                    b.tvRemoteChapterState.text = "Đang xem dở$timePart"
+                    b.tvRemoteChapterState.setTextColor(
+                        ContextCompat.getColor(b.root.context, R.color.accent_purple_light)
+                    )
+                    b.btnPlayDownloaded.text = "Xem tiếp"
+                } else {
+                    b.tvRemoteChapterState.text = "Xem trực tuyến"
+                    b.tvRemoteChapterState.setTextColor(
+                        ContextCompat.getColor(b.root.context, R.color.accent_emerald)
+                    )
+                    b.btnPlayDownloaded.text = "Xem"
+                }
+
+                b.root.setOnClickListener { onPlayDownloaded(ch) }
+                b.btnPlayDownloaded.setOnClickListener { onPlayDownloaded(ch) }
+                return
+            }
+
+            b.cbChapterSelect.visibility = View.VISIBLE
+            b.btnPlayDownloaded.text = "Nghe"
+            val isDownloaded = downloadedIds.contains(ch.id)
             if (isDownloaded) {
                 b.tvRemoteChapterState.text = "Đã tải về máy"
                 b.tvRemoteChapterState.setTextColor(

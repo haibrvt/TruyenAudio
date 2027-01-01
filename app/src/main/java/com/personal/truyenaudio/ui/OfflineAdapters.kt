@@ -56,8 +56,22 @@ class StoryAdapter(
 
     inner class VH(private val b: ItemStoryBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(story: AudioStory) {
+            val isVideo = story.appFolderPath?.startsWith("video://") == true
+            val isOnlineOnly = story.appFolderPath?.startsWith("online://") == true
+
             b.tvStoryTitle.text = story.title
-            b.tvStoryMeta.text = "${story.chapters.size} tập • ${story.sourceLabel}"
+            b.tvStoryMeta.text = if (isVideo || isOnlineOnly) {
+                val countLabel = story.chapters.firstOrNull()?.title?.takeIf {
+                    it.isNotBlank() && !it.equals(story.sourceLabel, ignoreCase = true)
+                }
+                if (countLabel != null) {
+                    "$countLabel • ${story.sourceLabel}"
+                } else {
+                    story.sourceLabel
+                }
+            } else {
+                "${story.chapters.size} tập • ${story.sourceLabel}"
+            }
 
             if (story.coverUri != null) {
                 b.ivStoryCover.setPadding(0, 0, 0, 0)
@@ -80,13 +94,17 @@ class StoryAdapter(
             val progress = prefs.getProgress(story.id)
             if (progress != null && progress.chapterTitle.isNotBlank()) {
                 b.tvStoryResume.visibility = View.VISIBLE
-                b.tvStoryResume.text =
+                b.tvStoryResume.text = if (isVideo) {
+                    val timePart = if (progress.positionMs > 0L) " (${formatDuration(progress.positionMs)})" else ""
+                    "Xem dở: ${progress.chapterTitle}$timePart"
+                } else {
                     "Nghe dở: ${progress.chapterTitle} (${formatDuration(progress.positionMs)})"
+                }
             } else {
                 b.tvStoryResume.visibility = View.GONE
             }
 
-            val canDelete = story.isAppManaged || story.appFolderPath?.startsWith("online://") == true
+            val canDelete = story.isAppManaged || isOnlineOnly || isVideo
             b.btnDeleteStory.visibility = if (canDelete) View.VISIBLE else View.GONE
             b.btnDeleteStory.setOnClickListener { onDelete(story) }
             b.root.setOnClickListener { onClick(story) }

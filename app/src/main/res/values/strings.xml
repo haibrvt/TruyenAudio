@@ -3,6 +3,6 @@
     <string name="app_name">Truyện Audio</string>
     <string name="tab_online">Kho truyện</string>
     <string name="tab_echop">Nguồn Free</string>
-    <string name="tab_offline">Đang nghe</string>
+    <string name="tab_offline">Nghe &amp; Xem</string>
     <string name="tab_settings">Cài đặt</string>
 </resources>
