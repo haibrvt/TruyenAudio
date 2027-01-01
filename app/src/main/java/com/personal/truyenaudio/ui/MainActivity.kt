@@ -2547,14 +2547,9 @@ class MainActivity : AppCompatActivity() {
             if (stats != null) {
                 binding.tvSettingsDevicesSummary.text =
                     "Đang hoạt động (3 ngày qua): ${stats.activeCount} máy\nTổng máy từng cài: ${stats.totalCount} máy"
-                if (stats.activeModels.isNotEmpty()) {
-                    binding.tvSettingsDevicesList.visibility = View.VISIBLE
-                    binding.tvSettingsDevicesList.text = stats.activeModels.joinToString("\n") { "• $it" }
-                } else {
-                    binding.tvSettingsDevicesList.visibility = View.GONE
-                }
+                binding.tvSettingsDevicesList.visibility = View.GONE
                 if (showToast) {
-                    Toast.makeText(this@MainActivity, "Đã cập nhật danh sách máy", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Đã cập nhật số thiết bị", Toast.LENGTH_SHORT).show()
                 }
             } else if (showToast) {
                 Toast.makeText(this@MainActivity, "Không tải được thống kê thiết bị", Toast.LENGTH_SHORT).show()
