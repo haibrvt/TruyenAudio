@@ -4,10 +4,15 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -15,7 +20,10 @@ import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.personal.truyenaudio.data.AppPrefs
+import com.personal.truyenaudio.network.CatalogRepository
+import com.personal.truyenaudio.network.PersistentCookieJar
 import com.personal.truyenaudio.ui.MainActivity
+import java.util.Locale
 
 class OfflinePlaybackService : MediaSessionService() {
 
@@ -33,6 +41,7 @@ class OfflinePlaybackService : MediaSessionService() {
         }
     }
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         prefs = AppPrefs(this)
@@ -45,8 +54,45 @@ class OfflinePlaybackService : MediaSessionService() {
         val extractorsFactory = DefaultExtractorsFactory()
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
 
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(CatalogRepository.MOBILE_UA)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(25_000)
+            .setReadTimeoutMs(60_000)
+        val baseDataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val fallbackCookieJar = PersistentCookieJar(this)
+        val resolvingFactory = ResolvingDataSource.Factory(baseDataSourceFactory) { dataSpec ->
+            val scheme = dataSpec.uri.scheme?.lowercase(Locale.ROOT)
+            if (scheme != "http" && scheme != "https") {
+                return@Factory dataSpec
+            }
+            val urlStr = dataSpec.uri.toString()
+            val extraHeaders = LinkedHashMap<String, String>()
+            extraHeaders["User-Agent"] = CatalogRepository.MOBILE_UA
+            val referer = when {
+                urlStr.contains("truyenreviewhay.com", ignoreCase = true) -> AppPrefs.BASE_URL
+                urlStr.contains("truyenaudio.org", ignoreCase = true) -> "https://truyenaudio.org/"
+                urlStr.contains("truyenaudio.sbs", ignoreCase = true) ||
+                    urlStr.contains("archive.org", ignoreCase = true) -> "https://truyenaudio.sbs/"
+                urlStr.contains("audiostory.store", ignoreCase = true) -> "https://audiostory.store/"
+                urlStr.contains("googlevideo.com", ignoreCase = true) ||
+                    urlStr.contains("youtube.com", ignoreCase = true) -> "https://www.youtube.com/"
+                urlStr.contains("echop.site", ignoreCase = true) -> "https://echop.site/"
+                else -> ""
+            }
+            if (referer.isNotBlank()) {
+                extraHeaders["Referer"] = referer
+            }
+            val cookieHeader = (CatalogRepository.sharedCookieJar ?: fallbackCookieJar)
+                .cookieHeaderFor(urlStr)
+            if (cookieHeader.isNotBlank()) {
+                extraHeaders["Cookie"] = cookieHeader
+            }
+            dataSpec.withAdditionalHeaders(extraHeaders)
+        }
+
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this, extractorsFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory, extractorsFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)

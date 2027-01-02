@@ -512,6 +512,19 @@
                         android:layout_marginTop="10dp">
                         <com.google.android.material.button.MaterialButton
                             android:textSize="12sp"
+                            android:id="@+id/btnPlayNowStory"
+                            android:paddingLeft="6dp"
+                            android:paddingRight="6dp"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:text="Nghe ngay"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:layout_marginEnd="6dp"
+                            android:paddingHorizontal="6dp"/>
+                        <com.google.android.material.button.MaterialButton
+                            android:textSize="12sp"
                             android:id="@+id/btnDownloadAllStory"
                             android:paddingLeft="6dp"
                             android:paddingRight="6dp"
@@ -521,15 +534,22 @@
                             android:layout_weight="1"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            android:layout_marginEnd="6dp"
-                            android:paddingHorizontal="6dp"/>
+                            android:paddingHorizontal="6dp"
+                            style="@style/Widget.Material3.Button.TonalButton"/>
+                    </LinearLayout>
+                    <LinearLayout
+                        android:orientation="horizontal"
+                        android:id="@+id/storySelectToolsRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp">
                         <com.google.android.material.button.MaterialButton
                             android:textSize="12sp"
                             android:id="@+id/btnSelectRange"
                             android:paddingLeft="6dp"
                             android:paddingRight="6dp"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="38dp"
                             android:text="Chọn khoảng"
                             android:layout_weight="1"
                             android:insetTop="0dp"
@@ -540,14 +560,15 @@
                         <com.google.android.material.button.MaterialButton
                             android:textSize="12sp"
                             android:id="@+id/btnToggleSelectAll"
-                            android:paddingLeft="10dp"
-                            android:paddingRight="10dp"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
+                            android:paddingLeft="6dp"
+                            android:paddingRight="6dp"
+                            android:layout_width="0dp"
+                            android:layout_height="38dp"
                             android:text="Chọn hết"
+                            android:layout_weight="1"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
-                            android:paddingHorizontal="10dp"
+                            android:paddingHorizontal="6dp"
                             style="@style/Widget.Material3.Button.OutlinedButton"/>
                     </LinearLayout>
                 </LinearLayout>
@@ -818,6 +839,37 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:text="Trạng thái: Đang kiểm tra..."/>
+                </LinearLayout>
+                <LinearLayout
+                    android:orientation="vertical"
+                    android:background="@drawable/bg_card"
+                    android:padding="16dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp">
+                    <TextView
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Chế độ nghe truyện"/>
+                    <TextView
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary"
+                        android:id="@+id/tvSettingsPlaybackModeDesc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Mặc định: Nghe trực tuyến ngay, không tự tải file về máy."/>
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchAutoDownload"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Tự động tải về máy khi nghe"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"/>
                 </LinearLayout>
                 <LinearLayout
                     android:orientation="vertical"

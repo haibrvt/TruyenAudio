@@ -84,6 +84,10 @@ class AppPrefs(context: Context) {
         get() = appPrefs.getFloat(KEY_PLAYBACK_SPEED, 1.0f).coerceIn(0.5f, 2.5f)
         set(value) = appPrefs.edit().putFloat(KEY_PLAYBACK_SPEED, value.coerceIn(0.5f, 2.5f)).apply()
 
+    var autoDownloadWhenListening: Boolean
+        get() = appPrefs.getBoolean(KEY_AUTO_DOWNLOAD_WHEN_LISTENING, false)
+        set(value) = appPrefs.edit().putBoolean(KEY_AUTO_DOWNLOAD_WHEN_LISTENING, value).apply()
+
     var extraFolderUris: Set<String>
         get() = appPrefs.getStringSet(KEY_EXTRA_FOLDERS, emptySet())?.toSet() ?: emptySet()
         set(value) = appPrefs.edit().putStringSet(KEY_EXTRA_FOLDERS, value.toSet()).apply()
@@ -421,6 +425,7 @@ class AppPrefs(context: Context) {
         private const val KEY_LAST_CONTENT_URL = "last_content_url"
         private const val KEY_LAST_PLAYED_STORY_ID = "last_played_story_id"
         private const val KEY_PLAYBACK_SPEED = "playback_speed"
+        private const val KEY_AUTO_DOWNLOAD_WHEN_LISTENING = "auto_download_when_listening"
         private const val KEY_SESSION_WATCHDOG = "session_watchdog_enabled"
     }
 }

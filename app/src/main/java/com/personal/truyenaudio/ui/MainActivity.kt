@@ -31,6 +31,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -45,6 +46,7 @@ import com.personal.truyenaudio.BuildConfig
 import com.personal.truyenaudio.R
 import com.personal.truyenaudio.data.AppPrefs
 import com.personal.truyenaudio.data.CachedStoryMeta
+import com.personal.truyenaudio.data.StoryProgress
 import com.personal.truyenaudio.databinding.ActivityMainBinding
 import com.personal.truyenaudio.databinding.DialogFullPlayerBinding
 import com.personal.truyenaudio.download.AudioFileDownloader
@@ -114,6 +116,7 @@ class MainActivity : AppCompatActivity() {
     private var activeFreeDetail: RemoteStoryDetail? = null
     private var prefetchJob: Job? = null
     private var lastPromptedFinishedStoryId: String? = null
+    private var lastReloginRetryMediaId: String? = null
 
     private lateinit var catalogAdapter: CatalogStoryAdapter
     private lateinit var remoteChapterAdapter: RemoteChapterAdapter
@@ -550,37 +553,23 @@ class MainActivity : AppCompatActivity() {
             onSelectionChanged = { count -> updateSelectionBar(count) },
             onQuickDownload = { ch ->
                 val detail = currentRemoteDetail ?: return@RemoteChapterAdapter
-                when {
-                    currentDetailIsShortDrama || (activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url)) -> {
-                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
-                        launchShortDramaVideo(detail, idx)
-                    }
-                    isYouTubeUrl(detail.url) -> {
-                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
-                        streamYouTubeChapter(detail, idx)
-                    }
-                    isFreeSourceUrl(detail.url) ->
-                        startEchopAutoDownloadAndPlay(detail, listOf(ch), targetChapterId = ch.id)
-                    else ->
-                        startBatchChapterDownload(detail.title, detail.coverUrl, listOf(ch))
+                if (currentDetailIsShortDrama || (activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url))) {
+                    val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
+                    launchShortDramaVideo(detail, idx)
+                } else {
+                    startBatchChapterDownload(detail.title, detail.coverUrl, listOf(ch))
                 }
             },
             onPlayDownloaded = { ch ->
                 val detail = currentRemoteDetail ?: return@RemoteChapterAdapter
-                when {
-                    currentDetailIsShortDrama || (activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url)) -> {
-                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
-                        launchShortDramaVideo(detail, idx)
-                    }
-                    isYouTubeUrl(detail.url) -> {
-                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
-                        streamYouTubeChapter(detail, idx)
-                    }
-                    isFreeSourceUrl(detail.url) -> {
-                        val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
-                        playEchopCachedStory(detail, startChapterIndex = idx)
-                    }
-                    else -> playDownloadedChapterByRemote(detail.title, ch)
+                if (currentDetailIsShortDrama || (activeSource == CatalogSource.SHORT_DRAMA && isYouTubeUrl(detail.url))) {
+                    val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
+                    launchShortDramaVideo(detail, idx)
+                } else {
+                    val idx = detail.chapters.indexOfFirst { it.id == ch.id }.coerceAtLeast(0)
+                    val progress = prefs.getProgress(audioStoryIdFor(detail.title))
+                    val isResumed = isChapterMatchingProgress(detail, ch, progress)
+                    handlePlayAudioStory(detail, idx, resumeSavedPos = isResumed)
                 }
             }
         )
@@ -685,6 +674,13 @@ class MainActivity : AppCompatActivity() {
         }
         binding.layoutRemoteDesc.setOnClickListener(openRemoteIntroClick)
         binding.tvReadFullDesc.setOnClickListener(openRemoteIntroClick)
+
+        binding.btnPlayNowStory.setOnClickListener {
+            val detail = currentRemoteDetail ?: return@setOnClickListener
+            if (detail.chapters.isEmpty()) return@setOnClickListener
+            val startIdx = resolveAudioResumeIndex(detail, currentCatalogStory?.url)
+            handlePlayAudioStory(detail, startIdx, resumeSavedPos = true)
+        }
 
         binding.btnDownloadAllStory.setOnClickListener {
             val detail = currentRemoteDetail ?: return@setOnClickListener
@@ -1397,21 +1393,26 @@ class MainActivity : AppCompatActivity() {
         binding.tvReadFullDesc.visibility = View.GONE
         binding.selectionActionBar.visibility = View.GONE
 
-        val isEchop = isFreeSourceUrl(story.url)
-        val isYt = isYouTubeUrl(story.url)
         if (isShortDrama) {
             val savedProgress = prefs.getProgress(videoStoryIdFor(story.title, story.url))
+            binding.btnPlayNowStory.visibility = View.GONE
             binding.btnDownloadAllStory.visibility = View.VISIBLE
             binding.btnDownloadAllStory.isEnabled = false
             binding.btnDownloadAllStory.text = if (savedProgress != null) "Xem tiếp" else "Xem ngay"
+            binding.storySelectToolsRow.visibility = View.GONE
             binding.btnSelectRange.visibility = View.GONE
             binding.btnToggleSelectAll.visibility = View.GONE
         } else {
-            binding.btnDownloadAllStory.visibility = if (isEchop && !isYt) View.GONE else View.VISIBLE
-            binding.btnDownloadAllStory.isEnabled = true
-            binding.btnDownloadAllStory.text = if (isYt) "Tải về Offline" else "Tải trọn bộ"
-            binding.btnSelectRange.visibility = if (isEchop) View.GONE else View.VISIBLE
-            binding.btnToggleSelectAll.visibility = if (isEchop) View.GONE else View.VISIBLE
+            val savedProgress = prefs.getProgress(audioStoryIdFor(story.title))
+            binding.btnPlayNowStory.visibility = View.VISIBLE
+            binding.btnPlayNowStory.isEnabled = false
+            binding.btnPlayNowStory.text = if (savedProgress != null) "Nghe tiếp" else "Nghe ngay"
+            binding.btnDownloadAllStory.visibility = View.VISIBLE
+            binding.btnDownloadAllStory.isEnabled = false
+            binding.btnDownloadAllStory.text = "Tải trọn bộ"
+            binding.storySelectToolsRow.visibility = View.GONE
+            binding.btnSelectRange.visibility = View.GONE
+            binding.btnToggleSelectAll.visibility = View.GONE
         }
 
         if (story.coverUrl != null) {
@@ -1527,9 +1528,11 @@ class MainActivity : AppCompatActivity() {
                     val videoId = videoStoryIdFor(detail.title, detail.url)
                     val savedProgress = prefs.getProgress(videoId)
                     binding.tvRemoteMeta.text = "Phim ngắn • ${detail.chapters.size} tập • Xem trực tuyến"
+                    binding.btnPlayNowStory.visibility = View.GONE
                     binding.btnDownloadAllStory.visibility = if (detail.chapters.isNotEmpty()) View.VISIBLE else View.GONE
                     binding.btnDownloadAllStory.isEnabled = detail.chapters.isNotEmpty()
                     binding.btnDownloadAllStory.text = if (savedProgress != null) "Xem tiếp" else "Xem ngay"
+                    binding.storySelectToolsRow.visibility = View.GONE
                     binding.btnSelectRange.visibility = View.GONE
                     binding.btnToggleSelectAll.visibility = View.GONE
                     remoteChapterAdapter.submitChapters(
@@ -1543,6 +1546,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     val downloadedIds = computeDownloadedChapterIds(detail)
+                    val savedProgress = prefs.getProgress(audioStoryIdFor(detail.title))
+                    val activeCh = detail.chapters.firstOrNull {
+                        isChapterMatchingProgress(detail, it, savedProgress)
+                    }
                     val srcLabel = sourceLabelForUrl(detail.url)
                     binding.tvRemoteMeta.text = if (isFreeSource) {
                         "$srcLabel • ${detail.chapters.size} tập • Đã tải ${downloadedIds.size}/${detail.chapters.size}"
@@ -1550,62 +1557,28 @@ class MainActivity : AppCompatActivity() {
                         val statusPrefix = detail.statusLabel.takeIf { it.isNotBlank() }?.let { "$it • " }.orEmpty()
                         "$statusPrefix${detail.chapters.size} tập • Đã tải ${downloadedIds.size}/${detail.chapters.size}"
                     }
+
+                    val hasChapters = detail.chapters.isNotEmpty()
+                    binding.btnPlayNowStory.visibility = if (hasChapters) View.VISIBLE else View.GONE
+                    binding.btnPlayNowStory.isEnabled = hasChapters
+                    binding.btnPlayNowStory.text = if (activeCh != null) "Nghe tiếp" else "Nghe ngay"
+                    binding.btnDownloadAllStory.visibility = if (hasChapters) View.VISIBLE else View.GONE
+                    binding.btnDownloadAllStory.isEnabled = hasChapters
+                    binding.btnDownloadAllStory.text = if (detail.chapters.size <= 1) "Tải về" else "Tải trọn bộ"
+                    val multiEp = detail.chapters.size > 1
+                    binding.storySelectToolsRow.visibility = if (multiEp) View.VISIBLE else View.GONE
+                    binding.btnSelectRange.visibility = View.VISIBLE
+                    binding.btnToggleSelectAll.visibility = View.VISIBLE
+
                     remoteChapterAdapter.submitChapters(
                         chapters = detail.chapters,
                         downloaded = downloadedIds,
                         watchMode = false,
-                        watchProgress = null
+                        watchProgress = null,
+                        activeAudioChapterId = activeCh?.id,
+                        activeAudioPosMs = savedProgress?.positionMs ?: 0L
                     )
                     updateToggleSelectAllLabel()
-
-                    if (isFreeSource && detail.chapters.isNotEmpty()) {
-                        if (isYouTubeUrl(detail.url)) {
-                            val multiEp = detail.chapters.size > 1
-                            binding.btnSelectRange.visibility = if (multiEp) View.VISIBLE else View.GONE
-                            binding.btnToggleSelectAll.visibility = if (multiEp) View.VISIBLE else View.GONE
-                            val offlineStoryId = "app_${libraryManager.getStoryDir(detail.title).name}"
-                            val savedProgress = prefs.getProgress(offlineStoryId)
-                            val clickedVid = YouTubeAudioRepository.extractVideoId(story.url)
-                            val resumeIdx = savedProgress?.let { p ->
-                                detail.chapters.indexOfFirst { ch ->
-                                    val f = libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)
-                                    f?.absolutePath == p.chapterId || ch.downloadUrl == p.chapterId
-                                }.takeIf { it >= 0 }
-                            } ?: clickedVid?.let { vid ->
-                                detail.chapters.indexOfFirst { ch ->
-                                    YouTubeAudioRepository.extractVideoId(ch.downloadUrl) == vid
-                                }.takeIf { it >= 0 }
-                            } ?: 0
-                            streamYouTubeChapter(detail, resumeIdx)
-                        } else {
-                            val offlineStoryId = "app_${libraryManager.getStoryDir(detail.title).name}"
-                            val savedProgress = prefs.getProgress(offlineStoryId)
-                            val toFetch = if (detail.chapters.size <= 5) {
-                                detail.chapters.filter {
-                                    !libraryManager.isChapterDownloaded(detail.title, it.chapterNumber, it.title)
-                                }
-                            } else {
-                                val resumeChapter = savedProgress?.let { p ->
-                                    detail.chapters.firstOrNull { ch ->
-                                        val downloadedFile = libraryManager.findDownloadedChapterFile(
-                                            detail.title, ch.chapterNumber, ch.title
-                                        )
-                                        downloadedFile?.absolutePath == p.chapterId
-                                    }
-                                } ?: detail.chapters.first()
-                                if (libraryManager.isChapterDownloaded(detail.title, resumeChapter.chapterNumber, resumeChapter.title)) {
-                                    emptyList()
-                                } else {
-                                    listOf(resumeChapter)
-                                }
-                            }
-                            if (toFetch.isEmpty()) {
-                                playEchopCachedStory(detail, startChapterIndex = null)
-                            } else {
-                                startEchopAutoDownloadAndPlay(detail, toFetch)
-                            }
-                        }
-                    }
                 }
                 binding.detailLoading.visibility = View.GONE
             } catch (e: CancellationException) {
@@ -1672,13 +1645,22 @@ class MainActivity : AppCompatActivity() {
         }
         val isFree = isFreeSourceUrl(detail.url)
         val downloadedIds = computeDownloadedChapterIds(detail)
+        val savedProgress = prefs.getProgress(audioStoryIdFor(detail.title))
+        val activeCh = detail.chapters.firstOrNull {
+            isChapterMatchingProgress(detail, it, savedProgress)
+        }
         binding.tvRemoteMeta.text = if (isFree) {
             "${sourceLabelForUrl(detail.url)} • ${detail.chapters.size} tập • Đã tải ${downloadedIds.size}/${detail.chapters.size}"
         } else {
             val statusPrefix = detail.statusLabel.takeIf { it.isNotBlank() }?.let { "$it • " }.orEmpty()
             "$statusPrefix${detail.chapters.size} tập • Đã tải ${downloadedIds.size}/${detail.chapters.size}"
         }
-        remoteChapterAdapter.updateDownloadedIds(downloadedIds)
+        binding.btnPlayNowStory.text = if (activeCh != null) "Nghe tiếp" else "Nghe ngay"
+        remoteChapterAdapter.updateListeningState(
+            downloaded = downloadedIds,
+            activeAudioChapterId = activeCh?.id,
+            activeAudioPosMs = savedProgress?.positionMs ?: 0L
+        )
         updateToggleSelectAllLabel()
     }
 
@@ -1874,11 +1856,146 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun streamYouTubeChapter(detail: RemoteStoryDetail, chapterIndex: Int) {
+    private fun audioStoryIdFor(title: String): String =
+        "app_${libraryManager.getStoryDir(title).name}"
+
+    private fun isChapterMatchingProgress(
+        detail: RemoteStoryDetail,
+        ch: DownloadableChapter,
+        progress: StoryProgress?
+    ): Boolean {
+        if (progress == null || progress.chapterId.isBlank()) return false
+        if (ch.downloadUrl == progress.chapterId) return true
+        val localPath = libraryManager.findDownloadedChapterFile(
+            detail.title,
+            ch.chapterNumber,
+            ch.title
+        )?.absolutePath
+        return localPath != null && localPath == progress.chapterId
+    }
+
+    private fun resolveAudioResumeIndex(detail: RemoteStoryDetail, fallbackUrl: String? = null): Int {
+        val progress = prefs.getProgress(audioStoryIdFor(detail.title))
+        if (progress != null) {
+            val matched = detail.chapters.indexOfFirst { isChapterMatchingProgress(detail, it, progress) }
+            if (matched >= 0) return matched
+        }
+        if (fallbackUrl != null && isYouTubeUrl(fallbackUrl)) {
+            val clickedVid = YouTubeAudioRepository.extractVideoId(fallbackUrl)
+            if (clickedVid != null) {
+                val matchedVid = detail.chapters.indexOfFirst {
+                    YouTubeAudioRepository.extractVideoId(it.downloadUrl) == clickedVid
+                }
+                if (matchedVid >= 0) return matchedVid
+            }
+        }
+        return 0
+    }
+
+    private fun handlePlayAudioStory(
+        detail: RemoteStoryDetail,
+        chapterIndex: Int,
+        resumeSavedPos: Boolean
+    ) {
+        if (detail.chapters.isEmpty()) return
         val safeIdx = chapterIndex.coerceIn(0, detail.chapters.lastIndex)
         val ch = detail.chapters[safeIdx]
-        val storyDir = libraryManager.getStoryDir(detail.title)
-        val storyId = "app_${storyDir.name}"
+        val localFile = libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)
+        if (prefs.autoDownloadWhenListening && localFile == null) {
+            startEchopAutoDownloadAndPlay(detail, listOf(ch), targetChapterId = ch.id)
+        } else if (isYouTubeUrl(detail.url)) {
+            streamYouTubeChapter(detail, safeIdx, resumeSavedPos = resumeSavedPos)
+        } else {
+            playRemoteStoryStreaming(detail, safeIdx, resumeSavedPos = resumeSavedPos)
+        }
+    }
+
+    private fun playRemoteStoryStreaming(
+        detail: RemoteStoryDetail,
+        startIndex: Int,
+        resumeSavedPos: Boolean
+    ) {
+        if (detail.chapters.isEmpty()) return
+        val safeIdx = startIndex.coerceIn(0, detail.chapters.lastIndex)
+        val storyId = audioStoryIdFor(detail.title)
+        activeFreeDetail = detail
+
+        val audioChapters = detail.chapters.map { ch ->
+            val localFile = libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)
+            val chTitle = if (detail.chapters.size > 1) "${ch.chapterNumber}. ${ch.title}" else ch.title
+            AudioChapter(
+                id = localFile?.absolutePath ?: ch.downloadUrl,
+                title = chTitle,
+                uri = if (localFile != null) Uri.fromFile(localFile) else Uri.parse(ch.downloadUrl),
+                sizeBytes = localFile?.length() ?: 0L,
+                filePath = localFile?.absolutePath
+            )
+        }
+
+        val startPosMs = if (resumeSavedPos) {
+            val saved = prefs.getProgress(storyId)
+            if (saved != null && isChapterMatchingProgress(detail, detail.chapters[safeIdx], saved)) {
+                val dur = saved.durationMs
+                val pos = saved.positionMs
+                if (dur > 0L && pos >= dur - 5_000L) 0L else pos.coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        } else {
+            0L
+        }
+
+        val streamStory = AudioStory(
+            id = storyId,
+            title = detail.title,
+            sourceLabel = sourceLabelForUrl(detail.url),
+            coverUri = detail.coverUrl?.let { Uri.parse(it) },
+            chapters = audioChapters,
+            isAppManaged = false,
+            appFolderPath = null
+        )
+        val catalogMeta = CatalogStory(
+            url = detail.url,
+            title = detail.title,
+            coverUrl = detail.coverUrl,
+            isFull = detail.statusLabel.equals("FULL", ignoreCase = true),
+            chapterCountText = if (detail.chapters.size > 1) {
+                "${detail.chapters.size} tập"
+            } else {
+                detail.listensLabel.ifBlank { sourceLabelForUrl(detail.url) }
+            },
+            genreLabel = detail.genresLabel
+        )
+
+        val targetChapter = audioChapters[safeIdx]
+        val needsVipLogin = targetChapter.filePath == null &&
+            detail.chapters[safeIdx].downloadUrl.contains("truyenreviewhay.com", ignoreCase = true)
+        if (needsVipLogin) {
+            binding.detailLoading.visibility = View.VISIBLE
+            lifecycleScope.launch {
+                try {
+                    catalogRepo.ensureLoggedIn(false)
+                    if (!catalogRepo.isAuthenticatedSession) {
+                        catalogRepo.ensureLoggedIn(true)
+                    }
+                    playStoryFromIndex(streamStory, safeIdx, startPosMs, catalogMeta)
+                } finally {
+                    binding.detailLoading.visibility = View.GONE
+                }
+            }
+        } else {
+            playStoryFromIndex(streamStory, safeIdx, startPosMs, catalogMeta)
+        }
+    }
+
+    private fun streamYouTubeChapter(
+        detail: RemoteStoryDetail,
+        chapterIndex: Int,
+        resumeSavedPos: Boolean = true
+    ) {
+        val safeIdx = chapterIndex.coerceIn(0, detail.chapters.lastIndex)
+        val ch = detail.chapters[safeIdx]
+        val storyId = audioStoryIdFor(detail.title)
         activeFreeDetail = detail
 
         // If already downloaded locally in Nghe Offline, play offline immediately.
@@ -1888,7 +2005,12 @@ class MainActivity : AppCompatActivity() {
             if (offlineStory != null) {
                 val localIdx = offlineStory.chapters.indexOfFirst { it.id == localFile.absolutePath }.coerceAtLeast(0)
                 val progress = prefs.getProgress(storyId)
-                val resumePos = if (progress?.chapterId == localFile.absolutePath) progress?.positionMs ?: 0L else 0L
+                val resumePos = if (resumeSavedPos && progress != null && progress.chapterId == localFile.absolutePath) {
+                    if (progress.durationMs > 0L && progress.positionMs >= progress.durationMs - 5_000L) 0L
+                    else progress.positionMs.coerceAtLeast(0L)
+                } else {
+                    0L
+                }
                 val catalogMeta = CatalogStory(
                     url = detail.url,
                     title = detail.title,
@@ -1925,7 +2047,12 @@ class MainActivity : AppCompatActivity() {
                     appFolderPath = null
                 )
                 val progress = prefs.getProgress(storyId)
-                val resumePos = if (progress?.chapterId == ch.downloadUrl) progress?.positionMs ?: 0L else 0L
+                val resumePos = if (resumeSavedPos && progress != null && progress.chapterId == ch.downloadUrl) {
+                    if (progress.durationMs > 0L && progress.positionMs >= progress.durationMs - 5_000L) 0L
+                    else progress.positionMs.coerceAtLeast(0L)
+                } else {
+                    0L
+                }
                 val catalogMeta = CatalogStory(
                     url = detail.url,
                     title = detail.title,
@@ -2428,26 +2555,56 @@ class MainActivity : AppCompatActivity() {
                     if (playbackState == Player.STATE_ENDED && !controller.hasNextMediaItem()) {
                         val detail = activeFreeDetail
                         val currentMediaId = controller.currentMediaItem?.mediaId
-                        if (detail != null && currentMediaId != null && activePlayingStory?.id == "app_${libraryManager.getStoryDir(detail.title).name}") {
+                        if (detail != null && currentMediaId != null && activePlayingStory?.id == audioStoryIdFor(detail.title)) {
                             val currentIdx = detail.chapters.indexOfFirst { ch ->
                                 ch.downloadUrl == currentMediaId ||
                                     libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)?.absolutePath == currentMediaId
                             }
                             if (currentIdx >= 0 && currentIdx + 1 < detail.chapters.size) {
-                                if (isYouTubeUrl(detail.url)) {
-                                    streamYouTubeChapter(detail, currentIdx + 1)
+                                val nextChapter = detail.chapters[currentIdx + 1]
+                                if (prefs.autoDownloadWhenListening &&
+                                    !libraryManager.isChapterDownloaded(detail.title, nextChapter.chapterNumber, nextChapter.title)
+                                ) {
+                                    startEchopAutoDownloadAndPlay(detail, listOf(nextChapter), targetChapterId = nextChapter.id)
+                                } else if (isYouTubeUrl(detail.url)) {
+                                    streamYouTubeChapter(detail, currentIdx + 1, resumeSavedPos = false)
                                 } else {
-                                    val nextChapter = detail.chapters[currentIdx + 1]
-                                    if (libraryManager.isChapterDownloaded(detail.title, nextChapter.chapterNumber, nextChapter.title)) {
-                                        playEchopCachedStory(detail, startChapterIndex = currentIdx + 1)
-                                    } else {
-                                        startEchopAutoDownloadAndPlay(detail, listOf(nextChapter), targetChapterId = nextChapter.id)
-                                    }
+                                    playRemoteStoryStreaming(detail, currentIdx + 1, resumeSavedPos = false)
                                 }
                                 return
                             }
                         }
                         promptMarkStoryAsReadIfNeeded()
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    val currentItem = controller.currentMediaItem
+                    val mediaId = currentItem?.mediaId.orEmpty()
+                    val uriStr = currentItem?.localConfiguration?.uri?.toString().orEmpty()
+                    if (uriStr.contains("truyenreviewhay.com", ignoreCase = true) &&
+                        lastReloginRetryMediaId != mediaId
+                    ) {
+                        lastReloginRetryMediaId = mediaId
+                        lifecycleScope.launch {
+                            val ok = catalogRepo.ensureLoggedIn(true)
+                            if (ok) {
+                                controller.prepare()
+                                controller.play()
+                            } else {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Phiên đăng nhập VIP hết hạn, hãy thử lại hoặc tải tập về máy.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Không phát trực tuyến được tập này (${error.errorCodeName}). Bạn có thể thử lại hoặc bấm Tải về.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             })
@@ -2558,6 +2715,7 @@ class MainActivity : AppCompatActivity() {
         activePlayingStory = story
         activePlayingCatalogStory = catalogMeta
         lastPromptedFinishedStoryId = null
+        lastReloginRetryMediaId = null
         val safeIdx = startIndex.coerceIn(0, story.chapters.lastIndex)
         val safePosMs = startPosMs.coerceAtLeast(0L)
         val extras = Bundle().apply {
@@ -2604,6 +2762,9 @@ class MainActivity : AppCompatActivity() {
 
         binding.miniPlayerCard.visibility = View.VISIBLE
         chapterAdapter.setPlayingChapterId(targetChapter.id)
+        if (binding.storyDetailView.visibility == View.VISIBLE) {
+            refreshRemoteDetailDownloadedState()
+        }
         updatePlaybackUi()
     }
 
@@ -2905,10 +3066,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updatePlaybackModeSettingUi() {
+        val autoDl = prefs.autoDownloadWhenListening
+        binding.switchAutoDownload.isChecked = autoDl
+        binding.tvSettingsPlaybackModeDesc.text = if (autoDl) {
+            "Đang bật: Tự động tải tập về máy trước khi phát để lưu nghe offline."
+        } else {
+            "Mặc định: Nghe trực tuyến ngay, không tự tải file về máy. Bạn vẫn có thể bấm nút Tải khi muốn nghe offline."
+        }
+    }
+
     private fun setupSettingsUi() {
         val ver = BuildConfig.VERSION_NAME.substringBefore('-')
         binding.tvSettingsUpdateStatus.text = "Phiên bản hiện tại: v$ver"
         binding.tvVersionInfo.text = "Truyện Audio v$ver • github.com/${BuildConfig.GITHUB_REPO}"
+        updatePlaybackModeSettingUi()
+        binding.switchAutoDownload.setOnCheckedChangeListener { _, isChecked ->
+            prefs.autoDownloadWhenListening = isChecked
+            updatePlaybackModeSettingUi()
+        }
         binding.btnRefreshDevices.setOnClickListener { refreshDeviceStats(sendHeartbeat = true, showToast = true) }
         binding.btnCheckUpdate.setOnClickListener { checkAppUpdate(silent = false) }
         binding.btnSettingsTimer.setOnClickListener { showSleepTimerDialog() }

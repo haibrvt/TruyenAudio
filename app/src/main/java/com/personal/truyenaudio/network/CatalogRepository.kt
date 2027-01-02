@@ -107,6 +107,13 @@ class PersistentCookieJar(context: Context) : CookieJar {
         }
     }
 
+    fun cookieHeaderFor(url: String): String {
+        val httpUrl = runCatching { url.toHttpUrl() }.getOrNull() ?: return ""
+        val cookies = loadForRequest(httpUrl)
+        if (cookies.isEmpty()) return ""
+        return cookies.joinToString("; ") { "${it.name}=${it.value}" }
+    }
+
     private fun cookieKey(c: Cookie): String = "${c.domain}|${c.path}|${c.name}"
 
     private fun loadFromPrefs() {
@@ -171,6 +178,10 @@ class CatalogRepository(
         .build()
 
     private val loginMutex = Mutex()
+
+    init {
+        sharedCookieJar = cookieJar
+    }
 
     @Volatile
     private var cachedGenres: List<GenreOption> = emptyList()
@@ -509,5 +520,8 @@ class CatalogRepository(
     companion object {
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+
+        @Volatile
+        var sharedCookieJar: PersistentCookieJar? = null
     }
 }

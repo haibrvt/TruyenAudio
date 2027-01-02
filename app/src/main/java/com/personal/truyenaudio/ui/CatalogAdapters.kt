@@ -127,16 +127,22 @@ class RemoteChapterAdapter(
     private val selectedIds = LinkedHashSet<Long>()
     private var watchMode: Boolean = false
     private var watchProgress: StoryProgress? = null
+    private var activeChapterId: Long? = null
+    private var activePositionMs: Long = 0L
 
     fun submitChapters(
         chapters: List<DownloadableChapter>,
         downloaded: Set<Long>,
         watchMode: Boolean = false,
-        watchProgress: StoryProgress? = null
+        watchProgress: StoryProgress? = null,
+        activeAudioChapterId: Long? = null,
+        activeAudioPosMs: Long = 0L
     ) {
         items = chapters
         this.watchMode = watchMode
         this.watchProgress = watchProgress
+        this.activeChapterId = activeAudioChapterId
+        this.activePositionMs = activeAudioPosMs
         if (watchMode) {
             downloadedIds = emptySet()
             selectedIds.clear()
@@ -158,6 +164,15 @@ class RemoteChapterAdapter(
     fun updateDownloadedIds(downloaded: Set<Long>) {
         downloadedIds = downloaded
         selectedIds.removeAll(downloaded)
+        notifyDataSetChanged()
+        onSelectionChanged(selectedIds.size)
+    }
+
+    fun updateListeningState(downloaded: Set<Long>, activeAudioChapterId: Long?, activeAudioPosMs: Long) {
+        downloadedIds = downloaded
+        selectedIds.removeAll(downloaded)
+        activeChapterId = activeAudioChapterId
+        activePositionMs = activeAudioPosMs
         notifyDataSetChanged()
         onSelectionChanged(selectedIds.size)
     }
@@ -259,23 +274,30 @@ class RemoteChapterAdapter(
             }
 
             b.cbChapterSelect.visibility = View.VISIBLE
-            b.btnPlayDownloaded.text = "Nghe"
+            b.btnPlayDownloaded.visibility = View.VISIBLE
             val isDownloaded = downloadedIds.contains(ch.id)
+            val isActive = activeChapterId == ch.id
+            val timePart = if (isActive && activePositionMs > 0L) " (${formatDuration(activePositionMs)})" else ""
             if (isDownloaded) {
-                b.tvRemoteChapterState.text = "Đã tải về máy"
-                b.tvRemoteChapterState.setTextColor(
-                    ContextCompat.getColor(b.root.context, R.color.accent_emerald)
-                )
-                b.btnPlayDownloaded.visibility = View.VISIBLE
                 b.btnDownloadOne.visibility = View.GONE
-            } else {
-                b.tvRemoteChapterState.text = "Chưa tải"
+                b.tvRemoteChapterState.text = if (isActive) "Đã tải • Đang nghe dở$timePart" else "Đã tải về máy"
                 b.tvRemoteChapterState.setTextColor(
-                    ContextCompat.getColor(b.root.context, R.color.text_muted)
+                    ContextCompat.getColor(
+                        b.root.context,
+                        if (isActive) R.color.accent_purple_light else R.color.accent_emerald
+                    )
                 )
-                b.btnPlayDownloaded.visibility = View.GONE
+            } else {
                 b.btnDownloadOne.visibility = View.VISIBLE
+                b.tvRemoteChapterState.text = if (isActive) "Đang nghe dở$timePart" else "Nghe trực tuyến"
+                b.tvRemoteChapterState.setTextColor(
+                    ContextCompat.getColor(
+                        b.root.context,
+                        if (isActive) R.color.accent_purple_light else R.color.text_muted
+                    )
+                )
             }
+            b.btnPlayDownloaded.text = if (isActive) "Nghe tiếp" else "Nghe"
 
             b.cbChapterSelect.setOnCheckedChangeListener(null)
             b.cbChapterSelect.isChecked = selectedIds.contains(ch.id)
@@ -285,13 +307,7 @@ class RemoteChapterAdapter(
                 onSelectionChanged(selectedIds.size)
             }
 
-            b.root.setOnClickListener {
-                if (isDownloaded) {
-                    onPlayDownloaded(ch)
-                } else {
-                    b.cbChapterSelect.isChecked = !b.cbChapterSelect.isChecked
-                }
-            }
+            b.root.setOnClickListener { onPlayDownloaded(ch) }
             b.btnDownloadOne.setOnClickListener { onQuickDownload(ch) }
             b.btnPlayDownloaded.setOnClickListener { onPlayDownloaded(ch) }
         }
