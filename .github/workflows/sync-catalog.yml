@@ -45,20 +45,14 @@ jobs:
 
       - name: Publish snapshot to catalog-data branch
         run: |
-          rm -rf /tmp/catalog-publish
-          mkdir -p /tmp/catalog-publish
-          cp /tmp/catalog_index.json /tmp/catalog-publish/catalog_index.json
-          cp /tmp/catalog_meta.json /tmp/catalog-publish/catalog_meta.json
-
-          REMOTE_URL="$(git remote get-url origin)"
-          cd /tmp/catalog-publish
-          git init
-          git checkout -b catalog-data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add catalog_index.json catalog_meta.json
+          git checkout --orphan catalog-data
+          git rm -rf . >/dev/null 2>&1 || true
+          rm -rf * .github .gitignore 2>/dev/null || true
+          cp /tmp/catalog_index.json ./catalog_index.json
+          cp /tmp/catalog_meta.json ./catalog_meta.json
+          git add -f catalog_index.json catalog_meta.json
           git commit -m "chore(catalog): daily sync $(date -u +'%Y-%m-%d %H:%M UTC')"
-          git remote add origin "$REMOTE_URL"
           git push --force origin catalog-data
-          cd - >/dev/null
-          rm -rf /tmp/catalog-publish /tmp/prev_catalog.json /tmp/catalog_index.json /tmp/catalog_meta.json
+          rm -f /tmp/prev_catalog.json /tmp/catalog_index.json /tmp/catalog_meta.json
