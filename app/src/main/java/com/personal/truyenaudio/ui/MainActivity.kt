@@ -117,6 +117,8 @@ class MainActivity : AppCompatActivity() {
     private var prefetchJob: Job? = null
     private var lastPromptedFinishedStoryId: String? = null
     private var lastReloginRetryMediaId: String? = null
+    private var autoNextStoryJob: Job? = null
+    private val autoPlayedStoryKeys = LinkedHashSet<String>()
 
     private lateinit var catalogAdapter: CatalogStoryAdapter
     private lateinit var remoteChapterAdapter: RemoteChapterAdapter
@@ -266,6 +268,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        autoNextStoryJob?.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         saveCurrentPlaybackProgress(sync = true)
         unregisterNetworkWatchdog()
@@ -1443,6 +1446,27 @@ class MainActivity : AppCompatActivity() {
         binding.catalogListView.visibility = View.VISIBLE
     }
 
+    private suspend fun fetchRemoteStoryDetailSuspended(
+        story: CatalogStory,
+        isShortDrama: Boolean = false
+    ): RemoteStoryDetail = when {
+        story.url.contains("echop.site", ignoreCase = true) ->
+            echopRepo.fetchStoryDetail(story.url, story.coverUrl)
+        story.url.contains("truyenaudio.org", ignoreCase = true) ->
+            truyenAudioOrgRepo.fetchStoryDetail(story.url, story.coverUrl)
+        story.url.contains("truyenaudio.sbs", ignoreCase = true) ->
+            truyenAudioSbsRepo.fetchStoryDetail(story.url, story.coverUrl)
+        story.url.contains("audiostory.store", ignoreCase = true) ->
+            audioStoryStoreRepo.fetchStoryDetail(story.url, story.coverUrl)
+        isYouTubeUrl(story.url) ->
+            youTubeRepo.fetchStoryDetail(
+                storyUrl = story.url,
+                fallbackCover = story.coverUrl,
+                labelPrefix = if (isShortDrama) "Phim ngắn" else "YouTube"
+            )
+        else -> catalogRepo.fetchStoryDetail(story.url, story.coverUrl)
+    }
+
     private fun fetchRemoteDetail(story: CatalogStory) {
         detailLoadJob?.cancel()
         val isShortDrama = currentDetailIsShortDrama
@@ -1450,23 +1474,7 @@ class MainActivity : AppCompatActivity() {
         detailLoadJob = lifecycleScope.launch {
             try {
                 val isFreeSource = isFreeSourceUrl(story.url)
-                val detail = when {
-                    story.url.contains("echop.site", ignoreCase = true) ->
-                        echopRepo.fetchStoryDetail(story.url, story.coverUrl)
-                    story.url.contains("truyenaudio.org", ignoreCase = true) ->
-                        truyenAudioOrgRepo.fetchStoryDetail(story.url, story.coverUrl)
-                    story.url.contains("truyenaudio.sbs", ignoreCase = true) ->
-                        truyenAudioSbsRepo.fetchStoryDetail(story.url, story.coverUrl)
-                    story.url.contains("audiostory.store", ignoreCase = true) ->
-                        audioStoryStoreRepo.fetchStoryDetail(story.url, story.coverUrl)
-                    isYouTubeUrl(story.url) ->
-                        youTubeRepo.fetchStoryDetail(
-                            storyUrl = story.url,
-                            fallbackCover = story.coverUrl,
-                            labelPrefix = if (isShortDrama) "Phim ngắn" else "YouTube"
-                        )
-                    else -> catalogRepo.fetchStoryDetail(story.url, story.coverUrl)
-                }
+                val detail = fetchRemoteStoryDetailSuspended(story, isShortDrama)
                 currentRemoteDetail = detail
                 updateAuthStatusUi()
 
@@ -1667,7 +1675,8 @@ class MainActivity : AppCompatActivity() {
     private fun startEchopAutoDownloadAndPlay(
         detail: RemoteStoryDetail,
         chaptersToDownload: List<DownloadableChapter>,
-        targetChapterId: Long? = null
+        targetChapterId: Long? = null,
+        fromAutoNext: Boolean = false
     ) {
         batchDownloadJob?.cancel()
         binding.batchDownloadBar.visibility = View.VISIBLE
@@ -1708,14 +1717,18 @@ class MainActivity : AppCompatActivity() {
                     val targetIdx = targetChapterId?.let { id ->
                         detail.chapters.indexOfFirst { it.id == id }.takeIf { it >= 0 }
                     }
-                    playEchopCachedStory(detail, startChapterIndex = targetIdx)
+                    playEchopCachedStory(detail, startChapterIndex = targetIdx, fromAutoNext = fromAutoNext)
                 }
             },
             useEchopCache = false
         )
     }
 
-    private fun playEchopCachedStory(detail: RemoteStoryDetail, startChapterIndex: Int?) {
+    private fun playEchopCachedStory(
+        detail: RemoteStoryDetail,
+        startChapterIndex: Int?,
+        fromAutoNext: Boolean = false
+    ) {
         val cachedStory = libraryManager.buildDownloadedAudioStory(detail.title, sourceLabelForUrl(detail.url))
         if (cachedStory == null || cachedStory.chapters.isEmpty()) {
             Toast.makeText(this, "Chưa có tập nào sẵn sàng để phát", Toast.LENGTH_SHORT).show()
@@ -1752,7 +1765,7 @@ class MainActivity : AppCompatActivity() {
             chapterCountText = if (detail.chapters.size > 1) "${detail.chapters.size} Tập" else "1 Tập (Full)",
             genreLabel = detail.genresLabel
         )
-        playStoryFromIndex(cachedStory, resolvedIdx, resolvedPosMs, catalogMeta)
+        playStoryFromIndex(cachedStory, resolvedIdx, resolvedPosMs, catalogMeta, fromAutoNext = fromAutoNext)
         val playingPath = cachedStory.chapters[resolvedIdx].id
         val playingChapterNum = detail.chapters.firstOrNull { ch ->
             libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)?.absolutePath == playingPath
@@ -1895,25 +1908,32 @@ class MainActivity : AppCompatActivity() {
     private fun handlePlayAudioStory(
         detail: RemoteStoryDetail,
         chapterIndex: Int,
-        resumeSavedPos: Boolean
+        resumeSavedPos: Boolean,
+        fromAutoNext: Boolean = false
     ) {
         if (detail.chapters.isEmpty()) return
         val safeIdx = chapterIndex.coerceIn(0, detail.chapters.lastIndex)
         val ch = detail.chapters[safeIdx]
         val localFile = libraryManager.findDownloadedChapterFile(detail.title, ch.chapterNumber, ch.title)
         if (prefs.autoDownloadWhenListening && localFile == null) {
-            startEchopAutoDownloadAndPlay(detail, listOf(ch), targetChapterId = ch.id)
+            startEchopAutoDownloadAndPlay(
+                detail,
+                listOf(ch),
+                targetChapterId = ch.id,
+                fromAutoNext = fromAutoNext
+            )
         } else if (isYouTubeUrl(detail.url)) {
-            streamYouTubeChapter(detail, safeIdx, resumeSavedPos = resumeSavedPos)
+            streamYouTubeChapter(detail, safeIdx, resumeSavedPos = resumeSavedPos, fromAutoNext = fromAutoNext)
         } else {
-            playRemoteStoryStreaming(detail, safeIdx, resumeSavedPos = resumeSavedPos)
+            playRemoteStoryStreaming(detail, safeIdx, resumeSavedPos = resumeSavedPos, fromAutoNext = fromAutoNext)
         }
     }
 
     private fun playRemoteStoryStreaming(
         detail: RemoteStoryDetail,
         startIndex: Int,
-        resumeSavedPos: Boolean
+        resumeSavedPos: Boolean,
+        fromAutoNext: Boolean = false
     ) {
         if (detail.chapters.isEmpty()) return
         val safeIdx = startIndex.coerceIn(0, detail.chapters.lastIndex)
@@ -1978,20 +1998,21 @@ class MainActivity : AppCompatActivity() {
                     if (!catalogRepo.isAuthenticatedSession) {
                         catalogRepo.ensureLoggedIn(true)
                     }
-                    playStoryFromIndex(streamStory, safeIdx, startPosMs, catalogMeta)
+                    playStoryFromIndex(streamStory, safeIdx, startPosMs, catalogMeta, fromAutoNext = fromAutoNext)
                 } finally {
                     binding.detailLoading.visibility = View.GONE
                 }
             }
         } else {
-            playStoryFromIndex(streamStory, safeIdx, startPosMs, catalogMeta)
+            playStoryFromIndex(streamStory, safeIdx, startPosMs, catalogMeta, fromAutoNext = fromAutoNext)
         }
     }
 
     private fun streamYouTubeChapter(
         detail: RemoteStoryDetail,
         chapterIndex: Int,
-        resumeSavedPos: Boolean = true
+        resumeSavedPos: Boolean = true,
+        fromAutoNext: Boolean = false
     ) {
         val safeIdx = chapterIndex.coerceIn(0, detail.chapters.lastIndex)
         val ch = detail.chapters[safeIdx]
@@ -2019,7 +2040,7 @@ class MainActivity : AppCompatActivity() {
                     chapterCountText = "${detail.chapters.size} Tập",
                     genreLabel = detail.genresLabel
                 )
-                playStoryFromIndex(offlineStory, localIdx, resumePos, catalogMeta)
+                playStoryFromIndex(offlineStory, localIdx, resumePos, catalogMeta, fromAutoNext = fromAutoNext)
                 return
             }
         }
@@ -2061,7 +2082,7 @@ class MainActivity : AppCompatActivity() {
                     chapterCountText = detail.listensLabel.ifBlank { "YouTube" },
                     genreLabel = detail.genresLabel
                 )
-                playStoryFromIndex(streamStory, 0, resumePos, catalogMeta)
+                playStoryFromIndex(streamStory, 0, resumePos, catalogMeta, fromAutoNext = fromAutoNext)
             } catch (t: Throwable) {
                 Toast.makeText(
                     this@MainActivity,
@@ -2553,6 +2574,16 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED && !controller.hasNextMediaItem()) {
+                        if (sleepAfterCurrentChapter) {
+                            sleepAfterCurrentChapter = false
+                            updateSleepTimerBadges()
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Hết tập — đã tạm dừng theo hẹn giờ",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            return
+                        }
                         val detail = activeFreeDetail
                         val currentMediaId = controller.currentMediaItem?.mediaId
                         if (detail != null && currentMediaId != null && activePlayingStory?.id == audioStoryIdFor(detail.title)) {
@@ -2574,7 +2605,7 @@ class MainActivity : AppCompatActivity() {
                                 return
                             }
                         }
-                        promptMarkStoryAsReadIfNeeded()
+                        autoPlayNextStoryAfterFinish()
                     }
                 }
 
@@ -2612,56 +2643,197 @@ class MainActivity : AppCompatActivity() {
         }, MoreExecutors.directExecutor())
     }
 
-    private fun promptMarkStoryAsReadIfNeeded() {
+    private fun normalizedStoryKey(url: String, title: String): String {
+        val cleanUrl = url.trim().trimEnd('/').lowercase(Locale.ROOT)
+        return if (cleanUrl.isNotBlank()) cleanUrl else "title:${title.trim().lowercase(Locale.ROOT)}"
+    }
+
+    private fun isVideoOfflineEntry(story: AudioStory): Boolean {
+        val rawVideoUrl = story.appFolderPath?.removePrefix("video://").orEmpty()
+        return story.appFolderPath?.startsWith("video://") == true ||
+            story.sourceLabel.equals("Phim ngắn", ignoreCase = true) ||
+            story.sourceLabel.equals("TikTok", ignoreCase = true) ||
+            isTikTokUrl(rawVideoUrl)
+    }
+
+    private fun autoPlayNextStoryAfterFinish() {
         if (isFinishing || isDestroyed) return
-        val story = activePlayingStory ?: return
-        if (lastPromptedFinishedStoryId == story.id) return
+        val finishedStory = activePlayingStory ?: return
+        if (lastPromptedFinishedStoryId == finishedStory.id) return
+        lastPromptedFinishedStoryId = finishedStory.id
 
-        val meta = activePlayingCatalogStory
-        val folderKey = story.appFolderPath?.let { File(it).name } ?: story.title
-        val cachedMeta = prefs.findStoryMeta(folderKey) ?: prefs.findStoryMeta(story.title)
+        val finishedTitleNorm = finishedStory.title.trim().lowercase(Locale.ROOT)
+        val finishedUrl = activePlayingCatalogStory?.url?.takeIf { it.isNotBlank() }
+            ?: activeFreeDetail?.takeIf { it.title.equals(finishedStory.title, ignoreCase = true) }?.url
+            ?: finishedStory.appFolderPath?.removePrefix("online://")?.takeIf { it.startsWith("http", ignoreCase = true) }
+            ?: prefs.findStoryMeta(finishedStory.title)?.url.orEmpty()
 
-        val url = meta?.url ?: cachedMeta?.url.orEmpty()
-        val title = meta?.title ?: cachedMeta?.title?.takeIf { it.isNotBlank() } ?: story.title
-        val coverUrl = meta?.coverUrl ?: cachedMeta?.coverUrl
-        val isFull = meta?.isFull ?: cachedMeta?.isFull ?: false
-        val genreLabel = meta?.genreLabel ?: cachedMeta?.genreLabel ?: story.sourceLabel
-        val chapterCountText = meta?.chapterCountText ?: cachedMeta?.chapterCountText
-            ?: "${story.chapters.size} tập"
+        autoPlayedStoryKeys.add(finishedStory.id)
+        autoPlayedStoryKeys.add("title:$finishedTitleNorm")
+        if (finishedUrl.isNotBlank()) {
+            autoPlayedStoryKeys.add(normalizedStoryKey(finishedUrl, finishedStory.title))
+        }
 
-        if (prefs.getStoryMark(url, title) == AppPrefs.MARK_LISTENED) return
-        lastPromptedFinishedStoryId = story.id
+        val networkOk = isNetworkAvailable()
 
-        AlertDialog.Builder(this)
-            .setTitle("Đã nghe xong truyện")
-            .setMessage("Bạn đã nghe xong \"$title\". Có muốn đưa vào mục Truyện đã đọc không?")
-            .setPositiveButton("Đưa vào Đã đọc") { _, _ ->
-                prefs.setStoryMark(
-                    url = url,
-                    title = title,
-                    coverUrl = coverUrl,
-                    isFull = isFull,
-                    genreLabel = genreLabel,
-                    chapterCountText = chapterCountText,
-                    mark = AppPrefs.MARK_LISTENED
-                )
-                val isEchop = isFreeSourceUrl(url)
-                prefs.removeListeningStory(story.id, url, title)
-                if (isEchop) {
-                    cleanupEchopCacheIfNeeded(url, title)
-                }
-                loadOfflineLibrary()
-                updateMarkedFilterChip()
-                refreshActiveCatalogAfterMarkChange()
-                val msg = if (isEchop) {
-                    "Đã đưa vào mục Truyện đã đọc & xóa file tạm"
-                } else {
-                    "Đã đưa vào mục Truyện đã đọc"
-                }
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        val onlineCandidates: List<CatalogStory> = if (networkOk && lastRemoteCatalogStories.isNotEmpty()) {
+            val finishedCatalogIdx = lastRemoteCatalogStories.indexOfFirst {
+                (finishedUrl.isNotBlank() && it.url.trim().trimEnd('/').equals(finishedUrl.trim().trimEnd('/'), ignoreCase = true)) ||
+                    it.title.trim().lowercase(Locale.ROOT) == finishedTitleNorm
             }
-            .setNegativeButton("Để sau", null)
-            .show()
+            val orderedCatalog = if (finishedCatalogIdx >= 0) {
+                lastRemoteCatalogStories.drop(finishedCatalogIdx + 1) +
+                    lastRemoteCatalogStories.take(finishedCatalogIdx)
+            } else {
+                lastRemoteCatalogStories
+            }
+            orderedCatalog.filter {
+                !isShortDramaStory(it) &&
+                    !isTikTokUrl(it.url) &&
+                    prefs.getStoryMark(it.url, it.title) == AppPrefs.MARK_NONE &&
+                    audioStoryIdFor(it.title) != finishedStory.id &&
+                    !autoPlayedStoryKeys.contains(audioStoryIdFor(it.title)) &&
+                    !autoPlayedStoryKeys.contains(normalizedStoryKey(it.url, it.title)) &&
+                    !autoPlayedStoryKeys.contains("title:${it.title.trim().lowercase(Locale.ROOT)}")
+            }
+        } else {
+            emptyList()
+        }
+
+        val finishedOfflineIdx = offlineStories.indexOfFirst { it.id == finishedStory.id }
+        val orderedOffline = if (finishedOfflineIdx >= 0) {
+            offlineStories.drop(finishedOfflineIdx + 1) + offlineStories.take(finishedOfflineIdx)
+        } else {
+            offlineStories
+        }
+        val libraryCandidates = orderedOffline.filter {
+            !isVideoOfflineEntry(it) &&
+                it.id != finishedStory.id &&
+                !autoPlayedStoryKeys.contains(it.id) &&
+                !autoPlayedStoryKeys.contains("title:${it.title.trim().lowercase(Locale.ROOT)}") &&
+                (networkOk || (it.appFolderPath?.startsWith("online://") != true && it.chapters.isNotEmpty()))
+        }
+
+        val preferCatalog = networkOk && (
+            activePlayingCatalogStory != null ||
+                lastRemoteCatalogStories.any {
+                    (finishedUrl.isNotBlank() && it.url.equals(finishedUrl, ignoreCase = true)) ||
+                        it.title.equals(finishedStory.title, ignoreCase = true)
+                }
+            )
+
+        fun playLibraryCandidate(candidate: AudioStory): Boolean {
+            if (candidate.appFolderPath?.startsWith("online://") == true) return false
+            if (candidate.chapters.isEmpty()) return false
+            val progress = prefs.getProgress(candidate.id)
+            var startIdx = 0
+            var startPosMs = 0L
+            if (progress != null) {
+                val matchedIdx = candidate.chapters.indexOfFirst { it.id == progress.chapterId }
+                if (matchedIdx >= 0) {
+                    val finishedThisChapter = progress.durationMs > 0L &&
+                        progress.positionMs >= progress.durationMs - 5_000L
+                    if (!finishedThisChapter) {
+                        startIdx = matchedIdx
+                        startPosMs = progress.positionMs.coerceAtLeast(0L)
+                    } else if (matchedIdx + 1 < candidate.chapters.size) {
+                        startIdx = matchedIdx + 1
+                        startPosMs = 0L
+                    }
+                }
+            }
+            playStoryFromIndex(candidate, startIdx, startPosMs, fromAutoNext = true)
+            Toast.makeText(this, "Tự chuyển sang: ${candidate.title}", Toast.LENGTH_SHORT).show()
+            return true
+        }
+
+        if (!preferCatalog) {
+            if (libraryCandidates.any { it.appFolderPath?.startsWith("online://") != true && playLibraryCandidate(it) }) {
+                return
+            }
+        }
+
+        autoNextStoryJob?.cancel()
+        autoNextStoryJob = lifecycleScope.launch {
+            if (networkOk) {
+                val onlineQueue = mutableListOf<CatalogStory>()
+                val seenKeys = HashSet<String>()
+                for (cand in onlineCandidates.take(5)) {
+                    val key = normalizedStoryKey(cand.url, cand.title)
+                    if (seenKeys.add(key)) {
+                        onlineQueue.add(cand)
+                    }
+                }
+                for (entry in libraryCandidates) {
+                    val onlineUrl = entry.appFolderPath
+                        ?.takeIf { it.startsWith("online://") }
+                        ?.removePrefix("online://")
+                        ?.takeIf { it.startsWith("http", ignoreCase = true) }
+                        ?: continue
+                    if (isTikTokUrl(onlineUrl)) continue
+                    val cand = CatalogStory(
+                        url = onlineUrl,
+                        title = entry.title,
+                        coverUrl = entry.coverUri?.toString(),
+                        isFull = true,
+                        chapterCountText = entry.chapters.firstOrNull()?.title.orEmpty(),
+                        genreLabel = entry.sourceLabel
+                    )
+                    val key = normalizedStoryKey(cand.url, cand.title)
+                    if (seenKeys.add(key)) {
+                        onlineQueue.add(cand)
+                    }
+                }
+
+                for (cand in onlineQueue.take(3)) {
+                    val detail = runCatching {
+                        fetchRemoteStoryDetailSuspended(cand, isShortDrama = false)
+                    }.getOrNull()
+                    if (detail != null && detail.chapters.isNotEmpty()) {
+                        val folderKey = libraryManager.getStoryDir(detail.title).name
+                        val prevMeta = prefs.getStoryMeta(folderKey)
+                        prefs.saveStoryMeta(
+                            folderKey,
+                            CachedStoryMeta(
+                                url = detail.url,
+                                title = detail.title,
+                                coverUrl = detail.coverUrl ?: prevMeta?.coverUrl,
+                                isFull = detail.statusLabel.equals("FULL", ignoreCase = true) ||
+                                    (prevMeta?.isFull == true) || cand.isFull,
+                                genreSlug = prevMeta?.genreSlug.orEmpty(),
+                                genreLabel = detail.genresLabel.ifBlank {
+                                    prevMeta?.genreLabel?.takeIf { it.isNotBlank() } ?: cand.genreLabel
+                                },
+                                chapterCountText = "${detail.chapters.size} Chương",
+                                description = detail.description.ifBlank { prevMeta?.description.orEmpty() }
+                            )
+                        )
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Tự chuyển sang: ${detail.title}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        handlePlayAudioStory(
+                            detail = detail,
+                            chapterIndex = resolveAudioResumeIndex(detail, cand.url),
+                            resumeSavedPos = true,
+                            fromAutoNext = true
+                        )
+                        return@launch
+                    }
+                }
+            }
+
+            if (libraryCandidates.any { playLibraryCandidate(it) }) {
+                return@launch
+            }
+
+            Toast.makeText(
+                this@MainActivity,
+                "Đã nghe hết danh sách truyện hiện tại",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private fun cleanupEchopCacheIfNeeded(url: String, title: String) {
@@ -2703,7 +2875,8 @@ class MainActivity : AppCompatActivity() {
         story: AudioStory,
         startIndex: Int,
         startPosMs: Long,
-        catalogMeta: CatalogStory? = null
+        catalogMeta: CatalogStory? = null,
+        fromAutoNext: Boolean = false
     ) {
         val controller = mediaController
         if (controller == null) {
@@ -2712,6 +2885,10 @@ class MainActivity : AppCompatActivity() {
         }
         if (story.chapters.isEmpty()) return
 
+        if (!fromAutoNext) {
+            autoNextStoryJob?.cancel()
+            autoPlayedStoryKeys.clear()
+        }
         activePlayingStory = story
         activePlayingCatalogStory = catalogMeta
         lastPromptedFinishedStoryId = null
