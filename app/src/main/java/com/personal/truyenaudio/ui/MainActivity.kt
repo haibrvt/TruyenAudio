@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -107,6 +108,8 @@ class MainActivity : AppCompatActivity() {
     private var lastFreeSource = CatalogSource.ECHOP
     private var suppressStatusChipReload = false
     private var suppressFreeSourceChipReload = false
+    private var suppressShortDramaGenreChipReload = false
+    private val shortDramaGenreChipIds = LinkedHashMap<String, Int>()
     private var activePlayingCatalogStory: CatalogStory? = null
     private var activeFreeDetail: RemoteStoryDetail? = null
     private var prefetchJob: Job? = null
@@ -431,10 +434,14 @@ class MainActivity : AppCompatActivity() {
             suppressFreeSourceChipReload = false
         }
 
+        val isShortDrama = target == CatalogSource.SHORT_DRAMA
         binding.freeSourceBar.visibility = if (isFree) View.VISIBLE else View.GONE
         binding.tvCatalogHeader.text = sourceLabelFor(target)
+        binding.chipGroupStatus.visibility = if (isShortDrama) View.GONE else View.VISIBLE
         binding.chipStatusFull.visibility = if (isFree) View.GONE else View.VISIBLE
         binding.chipStatusOngoing.visibility = if (isFree) View.GONE else View.VISIBLE
+        binding.chipGroupShortDramaGenre.visibility = if (isShortDrama) View.VISIBLE else View.GONE
+        binding.chipSort.visibility = if (isShortDrama) View.GONE else View.VISIBLE
 
         val showGenre = target == CatalogSource.TRUYEN_REVIEW_HAY ||
             target == CatalogSource.TRUYEN_AUDIO_ORG ||
@@ -442,19 +449,36 @@ class MainActivity : AppCompatActivity() {
             target == CatalogSource.YOUTUBE ||
             target == CatalogSource.SHORT_DRAMA
         binding.chipGenre.visibility = if (showGenre) View.VISIBLE else View.GONE
+        (binding.chipGenre.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart =
+            if (isShortDrama) 0 else (8 * resources.displayMetrics.density).toInt()
+        binding.etSearch.hint = if (isShortDrama) {
+            "Tìm phim ngắn hoặc dán link YouTube / TikTok..."
+        } else {
+            "Tìm truyện trên tất cả nguồn..."
+        }
 
         if (changed) {
             currentGenreSlug = ""
             currentGenreLabel = "Tất cả"
-            binding.chipGenre.text = "Thể loại: Tất cả ▾"
-            availableGenres = emptyList()
+            binding.chipGenre.text = if (isShortDrama) "Loại: Tất cả ▾" else "Thể loại: Tất cả ▾"
+            availableGenres = when (target) {
+                CatalogSource.SHORT_DRAMA -> YouTubeAudioRepository.SHORT_DRAMA_GENRES
+                CatalogSource.YOUTUBE -> YouTubeAudioRepository.DEFAULT_GENRES
+                else -> emptyList()
+            }
+            if (isShortDrama) {
+                syncShortDramaGenreChips(scrollToSelected = false)
+            }
+            binding.filterScrollBar.scrollTo(0, 0)
             if (currentSearchQuery.isNotBlank()) {
                 currentSearchQuery = ""
                 binding.etSearch.setText("")
             }
         }
 
-        if (isFree && (currentStatus == "completed" || currentStatus == "ongoing")) {
+        if ((isFree && (currentStatus == "completed" || currentStatus == "ongoing")) ||
+            (isShortDrama && currentStatus == "downloaded")
+        ) {
             currentStatus = ""
             suppressStatusChipReload = true
             binding.chipGroupStatus.check(R.id.chipStatusAll)
@@ -604,6 +628,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.chipGenre.setOnClickListener { showGenreFilterDialog() }
+        setupShortDramaGenreChips()
         binding.chipSort.setOnClickListener { showSortFilterDialog() }
         binding.chipMarkedFilter.setOnClickListener { showMarkedFilterDialog() }
         updateMarkedFilterChip()
@@ -733,19 +758,98 @@ class MainActivity : AppCompatActivity() {
         imm.hideSoftInputFromWindow(binding.etSearch.windowToken, 0)
     }
 
+    private fun setupShortDramaGenreChips() {
+        binding.chipGroupShortDramaGenre.removeAllViews()
+        shortDramaGenreChipIds.clear()
+        val options = listOf(GenreOption("", "Tất cả")) + YouTubeAudioRepository.SHORT_DRAMA_GENRES
+        for (option in options) {
+            val chip = (layoutInflater.inflate(
+                R.layout.item_filter_chip,
+                binding.chipGroupShortDramaGenre,
+                false
+            ) as Chip).apply {
+                id = View.generateViewId()
+                text = option.name
+                tag = option.slug
+                isCheckable = true
+            }
+            shortDramaGenreChipIds[option.slug] = chip.id
+            binding.chipGroupShortDramaGenre.addView(chip)
+        }
+        suppressShortDramaGenreChipReload = true
+        shortDramaGenreChipIds[""]?.let { binding.chipGroupShortDramaGenre.check(it) }
+        suppressShortDramaGenreChipReload = false
+
+        binding.chipGroupShortDramaGenre.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (suppressShortDramaGenreChipReload) return@setOnCheckedStateChangeListener
+            val chip = checkedIds.firstOrNull()
+                ?.let { binding.chipGroupShortDramaGenre.findViewById<Chip>(it) }
+                ?: return@setOnCheckedStateChangeListener
+            val slug = (chip.tag as? String).orEmpty()
+            val label = if (slug.isBlank()) "Tất cả" else chip.text.toString()
+            currentGenreSlug = slug
+            currentGenreLabel = label
+            binding.chipGenre.text = "Loại: $currentGenreLabel ▾"
+            if (currentSearchQuery.isNotBlank()) {
+                currentSearchQuery = ""
+                binding.etSearch.setText("")
+            }
+            if (currentMarkedFilter != AppPrefs.MARK_NONE) {
+                currentMarkedFilter = AppPrefs.MARK_NONE
+                updateMarkedFilterChip()
+            }
+            if (currentStatus.isNotBlank()) {
+                currentStatus = ""
+            }
+            loadCatalogPage(1)
+        }
+    }
+
+    private fun syncShortDramaGenreChips(scrollToSelected: Boolean = false) {
+        val chipId = shortDramaGenreChipIds[currentGenreSlug] ?: shortDramaGenreChipIds[""] ?: return
+        suppressShortDramaGenreChipReload = true
+        binding.chipGroupShortDramaGenre.check(chipId)
+        suppressShortDramaGenreChipReload = false
+        if (scrollToSelected) {
+            binding.filterScrollBar.post {
+                val chipView = binding.chipGroupShortDramaGenre.findViewById<View>(chipId) ?: return@post
+                val targetX = (binding.chipGroupShortDramaGenre.left + chipView.left -
+                    (binding.filterScrollBar.width - chipView.width) / 2).coerceAtLeast(0)
+                binding.filterScrollBar.smoothScrollTo(targetX, 0)
+            }
+        }
+    }
+
     private fun showGenreFilterDialog() {
-        val options = mutableListOf(GenreOption("", "Tất cả thể loại")).apply {
+        val isShortDrama = activeSource == CatalogSource.SHORT_DRAMA
+        val allLabel = if (isShortDrama) "Tất cả phim ngắn" else "Tất cả thể loại"
+        val options = mutableListOf(GenreOption("", allLabel)).apply {
             addAll(availableGenres)
         }
         val labels = options.map { it.name }.toTypedArray()
         val checkedIdx = options.indexOfFirst { it.slug == currentGenreSlug }.coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle("Chọn thể loại")
+            .setTitle(if (isShortDrama) "Chọn loại phim ngắn" else "Chọn thể loại")
             .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
                 val chosen = options[which]
                 currentGenreSlug = chosen.slug
                 currentGenreLabel = if (chosen.slug.isBlank()) "Tất cả" else chosen.name
-                binding.chipGenre.text = "Thể loại: $currentGenreLabel ▾"
+                binding.chipGenre.text = if (isShortDrama) {
+                    "Loại: $currentGenreLabel ▾"
+                } else {
+                    "Thể loại: $currentGenreLabel ▾"
+                }
+                if (isShortDrama) {
+                    if (currentSearchQuery.isNotBlank()) {
+                        currentSearchQuery = ""
+                        binding.etSearch.setText("")
+                    }
+                    if (currentMarkedFilter != AppPrefs.MARK_NONE) {
+                        currentMarkedFilter = AppPrefs.MARK_NONE
+                        updateMarkedFilterChip()
+                    }
+                    syncShortDramaGenreChips(scrollToSelected = true)
+                }
                 dialog.dismiss()
                 loadCatalogPage(1)
             }
@@ -955,8 +1059,11 @@ class MainActivity : AppCompatActivity() {
 
                 when {
                     catalogPage.stories.isEmpty() -> showCatalogError(
-                        if (isGlobalSearch) "Không tìm thấy \"$currentSearchQuery\" trên 6 nguồn."
-                        else "Không tìm thấy truyện phù hợp bộ lọc."
+                        when {
+                            isGlobalSearch -> "Không tìm thấy \"$currentSearchQuery\" trên 6 nguồn."
+                            activeSource == CatalogSource.SHORT_DRAMA -> "Không tìm thấy phim ngắn phù hợp thể loại này."
+                            else -> "Không tìm thấy truyện phù hợp bộ lọc."
+                        }
                     )
                     visibleStories.isEmpty() ->
                         showCatalogError("Tất cả truyện ở trang này đã được đánh dấu Đã nghe / Không nghe. Bấm Trang sau để xem tiếp.")

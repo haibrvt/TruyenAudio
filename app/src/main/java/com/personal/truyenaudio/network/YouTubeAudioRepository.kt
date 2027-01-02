@@ -30,6 +30,12 @@ data class ResolvedVideoStream(
     val audioUrl: String?
 )
 
+data class ShortDramaCategory(
+    val slug: String,
+    val name: String,
+    val searchQuery: String
+)
+
 class YouTubeAudioRepository {
 
     private val nextPageCache = ConcurrentHashMap<String, Page>()
@@ -164,6 +170,11 @@ class YouTubeAudioRepository {
             return@withContext cat.copy(stories = tagged, genres = SHORT_DRAMA_GENRES)
         }
 
+        val selectedCategory = if (genreSlug.isNotBlank()) {
+            SHORT_DRAMA_CATEGORIES.firstOrNull { it.slug.equals(genreSlug, ignoreCase = true) }
+        } else {
+            null
+        }
         val searchQuery = when {
             trimmedQuery.isNotBlank() -> {
                 if (trimmedQuery.contains("phim", ignoreCase = true) ||
@@ -174,13 +185,8 @@ class YouTubeAudioRepository {
                     "$trimmedQuery phim ngắn"
                 }
             }
-            genreSlug.isNotBlank() -> {
-                if (genreSlug.equals("silkendrama", ignoreCase = true)) {
-                    "silkendrama phim ngắn vietsub"
-                } else {
-                    "phim ngắn $genreSlug thuyết minh full"
-                }
-            }
+            selectedCategory != null -> selectedCategory.searchQuery
+            genreSlug.isNotBlank() -> "phim ngắn $genreSlug thuyết minh full"
             else -> "phim ngắn trung quốc thuyết minh full"
         }
 
@@ -206,7 +212,12 @@ class YouTubeAudioRepository {
             nextPageCache.remove(searchQuery)
         }
 
-        val stories = groupSearchItems(infoPage.items, minDurationSec = 30L, labelPrefix = "Phim ngắn")
+        val labelPrefix = if (selectedCategory != null) {
+            "Phim ngắn • ${selectedCategory.name}"
+        } else {
+            "Phim ngắn"
+        }
+        val stories = groupSearchItems(infoPage.items, minDurationSec = 30L, labelPrefix = labelPrefix)
         CatalogPage(
             stories = stories,
             genres = SHORT_DRAMA_GENRES,
@@ -670,15 +681,30 @@ class YouTubeAudioRepository {
         fun extractTikTokVideoId(url: String): String? =
             TIKTOK_VIDEO_ID_REGEX.find(url)?.groupValues?.getOrNull(1)
 
-        val SHORT_DRAMA_GENRES = listOf(
-            GenreOption("tổng tài", "Tổng Tài"),
-            GenreOption("cổ trang", "Cổ Trang"),
-            GenreOption("xuyên không", "Xuyên Không"),
-            GenreOption("ngược tâm", "Ngược Tâm"),
-            GenreOption("học đường", "Học Đường"),
-            GenreOption("trùng sinh", "Trùng Sinh"),
-            GenreOption("silkendrama", "SilkenDrama")
+        val SHORT_DRAMA_CATEGORIES = listOf(
+            ShortDramaCategory("tong-tai", "Tổng Tài", "phim ngắn tổng tài thuyết minh full"),
+            ShortDramaCategory("ngon-tinh", "Ngôn Tình", "phim ngắn ngôn tình ngọt sủng thuyết minh full"),
+            ShortDramaCategory("co-trang", "Cổ Trang", "phim ngắn cổ trang trung quốc thuyết minh full"),
+            ShortDramaCategory("xuyen-khong", "Xuyên Không", "phim ngắn xuyên không thuyết minh full"),
+            ShortDramaCategory("trung-sinh", "Trùng Sinh", "phim ngắn trùng sinh báo thù thuyết minh full"),
+            ShortDramaCategory("nguoc-tam", "Ngược Tâm", "phim ngắn ngược tâm thuyết minh full"),
+            ShortDramaCategory("bao-thu", "Báo Thù", "phim ngắn báo thù vả mặt thuyết minh full"),
+            ShortDramaCategory("chien-than", "Chiến Thần", "phim ngắn chiến thần đô thị thuyết minh full"),
+            ShortDramaCategory("hoc-duong", "Học Đường", "phim ngắn học đường thanh xuân thuyết minh full"),
+            ShortDramaCategory("gia-dinh", "Gia Đình", "phim ngắn gia đình cảm động thuyết minh full"),
+            ShortDramaCategory("hai-huoc", "Hài Hước", "phim ngắn hài hước vui nhộn full"),
+            ShortDramaCategory("hanh-dong", "Hành Động", "phim ngắn hành động võ thuật thuyết minh full"),
+            ShortDramaCategory("tien-hiep", "Tiên Hiệp", "phim ngắn tiên hiệp huyền huyễn thuyết minh full"),
+            ShortDramaCategory("kinh-di", "Kinh Dị", "phim ngắn kinh dị trinh thám thuyết minh full"),
+            ShortDramaCategory("phim-viet", "Phim Việt", "phim ngắn việt nam hay nhất full"),
+            ShortDramaCategory("han-thai", "Hàn - Thái", "phim ngắn hàn quốc thái lan vietsub thuyết minh"),
+            ShortDramaCategory("hoat-hinh", "Hoạt Hình 3D", "hoạt hình 3d trung quốc thuyết minh full"),
+            ShortDramaCategory("silkendrama", "SilkenDrama", "silkendrama phim ngắn vietsub")
         )
+
+        val SHORT_DRAMA_GENRES: List<GenreOption> = SHORT_DRAMA_CATEGORIES.map {
+            GenreOption(it.slug, it.name)
+        }
 
         private val EPISODE_NUM_REGEX = Regex(
             "(?:tập|tap|phần|phan|chương|chuong|ep\\.?|p\\.?)\\s*(\\d+)",
