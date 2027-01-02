@@ -297,100 +297,115 @@
                         app:tint="@color/on_accent" />
                 </LinearLayout>
 
-                <!-- Header Row 4: Horizontal Filter Pills -->
+                <!-- Header Row 4: Counted Genre Pill Bar -->
                 <HorizontalScrollView
-                    android:id="@+id/filterScrollBar"
+                    android:id="@+id/genrePillScrollBar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@color/bg_surface"
                     android:paddingHorizontal="12dp"
-                    android:paddingBottom="10dp"
+                    android:paddingBottom="8dp"
                     android:scrollbars="none">
 
                     <LinearLayout
+                        android:id="@+id/genrePillContainer"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.chip.ChipGroup
-                            android:id="@+id/chipGroupStatus"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            app:chipSpacingHorizontal="6dp"
-                            app:selectionRequired="true"
-                            app:singleSelection="true">
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipStatusAll"
-                                style="@style/Widget.TruyenAudio.Chip.Pill"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:text="Tất cả" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipStatusFull"
-                                style="@style/Widget.TruyenAudio.Chip.Pill"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Truyện Full" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipStatusOngoing"
-                                style="@style/Widget.TruyenAudio.Chip.Pill"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Đang ra" />
-
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipStatusDownloaded"
-                                style="@style/Widget.TruyenAudio.Chip.Pill"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Đã tải" />
-                        </com.google.android.material.chip.ChipGroup>
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipGenre"
-                            style="@style/Widget.TruyenAudio.Chip.ActionPill"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Thể loại: Tất cả ▾" />
-
-                        <com.google.android.material.chip.ChipGroup
-                            android:id="@+id/chipGroupShortDramaGenre"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:visibility="gone"
-                            app:chipSpacingHorizontal="6dp"
-                            app:selectionRequired="true"
-                            app:singleSelection="true" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipSort"
-                            style="@style/Widget.TruyenAudio.Chip.ActionPill"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Mới cập nhật ▾" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipMarkedFilter"
-                            style="@style/Widget.TruyenAudio.Chip.ActionPill"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:text="Mục khác ▾" />
-                    </LinearLayout>
+                        android:orientation="horizontal" />
                 </HorizontalScrollView>
 
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:background="@color/stroke_subtle" />
+
+                <!-- Row 5: Section Title + Count + Compact Action Filter Pills -->
+                <LinearLayout
+                    android:id="@+id/layoutCatalogSectionBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/bg_primary"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="4dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="bottom"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvCatalogSectionTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:maxWidth="130dp"
+                            android:text="Tất cả"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvCatalogSectionCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:maxLines="1"
+                            android:text=""
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <HorizontalScrollView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:fillViewport="true"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="end|center_vertical"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipStatusFilter"
+                                style="@style/Widget.TruyenAudio.Chip.ActionPill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Lọc: Tất cả ▾"
+                                android:textSize="11sp"
+                                app:chipMinHeight="30dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipSort"
+                                style="@style/Widget.TruyenAudio.Chip.ActionPill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="Mới cập nhật ▾"
+                                android:textSize="11sp"
+                                app:chipMinHeight="30dp" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipMarkedFilter"
+                                style="@style/Widget.TruyenAudio.Chip.ActionPill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:text="Mục khác ▾"
+                                android:textSize="11sp"
+                                app:chipMinHeight="30dp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+                </LinearLayout>
 
                 <!-- Search Results Banner -->
                 <LinearLayout
@@ -464,7 +479,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:clipToPadding="false"
-                            android:padding="7dp" />
+                            android:padding="4.5dp" />
                     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
                     <ProgressBar
@@ -1291,6 +1306,42 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:text="Kho dữ liệu hằng ngày (Google Sheet)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSettingsCatalogSyncStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Đang kiểm tra kho dữ liệu đồng bộ..."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnRefreshCatalogSync"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Cập nhật kho dữ liệu ngay"
+                        app:cornerRadius="20dp"
+                        app:strokeColor="@color/stroke_subtle" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
                         android:text="Thiết bị đang cài"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
@@ -1346,7 +1397,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Phiên bản hiện tại: v2.4.0"
+                        android:text="Phiên bản hiện tại: v2.5.0"
                         android:textColor="@color/text_secondary"
                         android:textSize="12sp" />
 
@@ -1368,7 +1419,7 @@
                     android:layout_marginTop="16dp"
                     android:layout_marginBottom="16dp"
                     android:gravity="center"
-                    android:text="Truyện Audio v2.4.0"
+                    android:text="Truyện Audio v2.5.0"
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
             </LinearLayout>

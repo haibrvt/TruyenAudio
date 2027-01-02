@@ -24,7 +24,8 @@ import java.util.concurrent.TimeUnit
 
 data class GenreOption(
     val slug: String,
-    val name: String
+    val name: String,
+    val count: Int = -1
 )
 
 data class CatalogStory(
@@ -33,14 +34,16 @@ data class CatalogStory(
     val coverUrl: String?,
     val isFull: Boolean,
     val chapterCountText: String,
-    val genreLabel: String
+    val genreLabel: String,
+    val genreSlugs: List<String> = emptyList()
 )
 
 data class CatalogPage(
     val stories: List<CatalogStory>,
     val genres: List<GenreOption>,
     val currentPage: Int,
-    val hasNextPage: Boolean
+    val hasNextPage: Boolean,
+    val totalCount: Int = -1
 )
 
 data class RemoteStoryDetail(

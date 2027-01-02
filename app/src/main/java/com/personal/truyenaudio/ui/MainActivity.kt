@@ -60,6 +60,7 @@ import com.personal.truyenaudio.download.AudioFileDownloader
 import com.personal.truyenaudio.download.DownloadableChapter
 import com.personal.truyenaudio.network.AppUpdater
 import com.personal.truyenaudio.network.AudioStoryStoreRepository
+import com.personal.truyenaudio.network.CatalogCacheRepository
 import com.personal.truyenaudio.network.CatalogPage
 import com.personal.truyenaudio.network.CatalogRepository
 import com.personal.truyenaudio.network.CatalogStory
@@ -106,6 +107,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: AppPrefs
     private lateinit var libraryManager: OfflineLibraryManager
     private lateinit var echopCacheManager: EchopCacheManager
+    private lateinit var catalogCacheRepo: CatalogCacheRepository
     private lateinit var catalogRepo: CatalogRepository
     private lateinit var echopRepo: EchopRepository
     private lateinit var truyenAudioOrgRepo: TruyenAudioOrgRepository
@@ -118,13 +120,11 @@ class MainActivity : AppCompatActivity() {
     private var activeSource = CatalogSource.TRUYEN_REVIEW_HAY
     private var lastFreeSource = CatalogSource.ECHOP
     private var currentTabIndex = 0
-    private var suppressStatusChipReload = false
     private var suppressFreeSourceChipReload = false
-    private var suppressShortDramaGenreChipReload = false
     private var suppressThemeSwitch = false
     private var suppressBottomNavReload = false
     private var lastYouTubeSearchError: String? = null
-    private val shortDramaGenreChipIds = LinkedHashMap<String, Int>()
+    private var displayedGenres: List<GenreOption> = emptyList()
     private var activePlayingCatalogStory: CatalogStory? = null
     private var activeFreeDetail: RemoteStoryDetail? = null
     private var prefetchJob: Job? = null
@@ -256,6 +256,7 @@ class MainActivity : AppCompatActivity() {
 
         libraryManager = OfflineLibraryManager(this)
         echopCacheManager = EchopCacheManager(this)
+        catalogCacheRepo = CatalogCacheRepository(this)
         catalogRepo = CatalogRepository(this, prefs)
         echopRepo = EchopRepository()
         truyenAudioOrgRepo = TruyenAudioOrgRepository()
@@ -313,9 +314,9 @@ class MainActivity : AppCompatActivity() {
     private fun calculateCatalogSpanCount(): Int {
         val widthDp = resources.configuration.screenWidthDp
         return when {
-            widthDp >= 840 -> 4
-            widthDp >= 520 -> 3
-            else -> 2
+            widthDp >= 840 -> 5
+            widthDp >= 600 -> 4
+            else -> 3
         }
     }
 
@@ -370,30 +371,11 @@ class MainActivity : AppCompatActivity() {
         suppressBottomNavReload = false
 
         applySourceHeaderAndFilters(activeSource)
-        availableGenres = when (activeSource) {
-            CatalogSource.SHORT_DRAMA -> YouTubeAudioRepository.SHORT_DRAMA_GENRES
-            CatalogSource.YOUTUBE -> YouTubeAudioRepository.DEFAULT_GENRES
-            else -> emptyList()
-        }
-        binding.chipGenre.text = if (activeSource == CatalogSource.SHORT_DRAMA) {
-            "Loại: $currentGenreLabel ▾"
-        } else {
-            "Thể loại: $currentGenreLabel ▾"
-        }
+        availableGenres = defaultGenresFor(activeSource)
+        updateStatusFilterChip()
         val sortLabel = sortOptions.firstOrNull { it.first == currentSort }?.second ?: "Mới cập nhật"
         binding.chipSort.text = "$sortLabel ▾"
-        suppressStatusChipReload = true
-        val statusChipId = when (currentStatus) {
-            "completed" -> R.id.chipStatusFull
-            "ongoing" -> R.id.chipStatusOngoing
-            "downloaded" -> R.id.chipStatusDownloaded
-            else -> R.id.chipStatusAll
-        }
-        binding.chipGroupStatus.check(statusChipId)
-        suppressStatusChipReload = false
-        if (activeSource == CatalogSource.SHORT_DRAMA) {
-            syncShortDramaGenreChips(scrollToSelected = false)
-        }
+        renderGenrePills(listOf(GenreOption("", "Tất cả", -1)) + availableGenres, scrollToSelected = false)
         binding.etSearch.setText(currentSearchQuery)
         binding.etSearch.setSelection(currentSearchQuery.length)
         binding.btnClearSearch.visibility = if (currentSearchQuery.isNotEmpty()) View.VISIBLE else View.GONE
@@ -608,20 +590,9 @@ class MainActivity : AppCompatActivity() {
         val isShortDrama = target == CatalogSource.SHORT_DRAMA
         binding.freeSourceBar.visibility = if (isFree) View.VISIBLE else View.GONE
         binding.tvCatalogHeader.text = sourceLabelFor(target)
-        binding.chipGroupStatus.visibility = if (isShortDrama) View.GONE else View.VISIBLE
-        binding.chipStatusFull.visibility = if (isFree) View.GONE else View.VISIBLE
-        binding.chipStatusOngoing.visibility = if (isFree) View.GONE else View.VISIBLE
-        binding.chipGroupShortDramaGenre.visibility = if (isShortDrama) View.VISIBLE else View.GONE
+        binding.chipStatusFilter.visibility = if (isShortDrama) View.GONE else View.VISIBLE
         binding.chipSort.visibility = if (isShortDrama) View.GONE else View.VISIBLE
-
-        val showGenre = target == CatalogSource.TRUYEN_REVIEW_HAY ||
-            target == CatalogSource.TRUYEN_AUDIO_ORG ||
-            target == CatalogSource.TRUYEN_AUDIO_SBS ||
-            target == CatalogSource.YOUTUBE ||
-            target == CatalogSource.SHORT_DRAMA
-        binding.chipGenre.visibility = if (showGenre) View.VISIBLE else View.GONE
-        (binding.chipGenre.layoutParams as? ViewGroup.MarginLayoutParams)?.marginStart =
-            if (isShortDrama) 0 else (8 * resources.displayMetrics.density).toInt()
+        updateStatusFilterChip()
         binding.etSearch.hint = if (isShortDrama) {
             "Tìm phim ngắn hoặc dán link YouTube / TikTok..."
         } else {
@@ -634,21 +605,12 @@ class MainActivity : AppCompatActivity() {
         activeSource = target
         val isFree = isFreeSourceActive()
         val isShortDrama = target == CatalogSource.SHORT_DRAMA
-        applySourceHeaderAndFilters(target)
 
         if (changed) {
             currentGenreSlug = ""
             currentGenreLabel = "Tất cả"
-            binding.chipGenre.text = if (isShortDrama) "Loại: Tất cả ▾" else "Thể loại: Tất cả ▾"
-            availableGenres = when (target) {
-                CatalogSource.SHORT_DRAMA -> YouTubeAudioRepository.SHORT_DRAMA_GENRES
-                CatalogSource.YOUTUBE -> YouTubeAudioRepository.DEFAULT_GENRES
-                else -> emptyList()
-            }
-            if (isShortDrama) {
-                syncShortDramaGenreChips(scrollToSelected = false)
-            }
-            binding.filterScrollBar.scrollTo(0, 0)
+            availableGenres = defaultGenresFor(target)
+            binding.genrePillScrollBar.scrollTo(0, 0)
             if (currentSearchQuery.isNotBlank()) {
                 currentSearchQuery = ""
                 binding.etSearch.setText("")
@@ -659,9 +621,15 @@ class MainActivity : AppCompatActivity() {
             (isShortDrama && currentStatus == "downloaded")
         ) {
             currentStatus = ""
-            suppressStatusChipReload = true
-            binding.chipGroupStatus.check(R.id.chipStatusAll)
-            suppressStatusChipReload = false
+        }
+
+        applySourceHeaderAndFilters(target)
+        if (changed) {
+            renderGenrePills(
+                listOf(GenreOption("", "Tất cả", -1)) + availableGenres,
+                scrollToSelected = false
+            )
+            updateCatalogSectionHeader(currentGenreLabel, -1, unitLabelFor(target))
         }
 
         if (changed && binding.storyDetailView.visibility == View.VISIBLE) {
@@ -786,25 +754,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.chipGroupStatus.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (suppressStatusChipReload) return@setOnCheckedStateChangeListener
-            val checkedId = checkedIds.firstOrNull() ?: R.id.chipStatusAll
-            currentStatus = when (checkedId) {
-                R.id.chipStatusFull -> "completed"
-                R.id.chipStatusOngoing -> "ongoing"
-                R.id.chipStatusDownloaded -> "downloaded"
-                else -> ""
-            }
-            currentMarkedFilter = ""
-            updateMarkedFilterChip()
-            loadCatalogPage(1)
-        }
-
-        binding.chipGenre.setOnClickListener { showGenreFilterDialog() }
-        setupShortDramaGenreChips()
+        binding.chipStatusFilter.setOnClickListener { showStatusFilterDialog() }
         binding.chipSort.setOnClickListener { showSortFilterDialog() }
         binding.chipMarkedFilter.setOnClickListener { showMarkedFilterDialog() }
+        updateStatusFilterChip()
         updateMarkedFilterChip()
+        availableGenres = defaultGenresFor(activeSource)
+        renderGenrePills(listOf(GenreOption("", "Tất cả", -1)) + availableGenres, scrollToSelected = false)
+        updateCatalogSectionHeader(currentGenreLabel, -1, unitLabelFor(activeSource))
 
         binding.btnPrevPage.setOnClickListener {
             if (currentPage > 1) loadCatalogPage(currentPage - 1)
@@ -948,98 +905,193 @@ class MainActivity : AppCompatActivity() {
         imm.hideSoftInputFromWindow(binding.etSearch.windowToken, 0)
     }
 
-    private fun setupShortDramaGenreChips() {
-        binding.chipGroupShortDramaGenre.removeAllViews()
-        shortDramaGenreChipIds.clear()
-        val options = listOf(GenreOption("", "Tất cả")) + YouTubeAudioRepository.SHORT_DRAMA_GENRES
-        for (option in options) {
-            val chip = (layoutInflater.inflate(
-                R.layout.item_filter_chip,
-                binding.chipGroupShortDramaGenre,
+    private fun defaultGenresFor(source: CatalogSource): List<GenreOption> = when (source) {
+        CatalogSource.SHORT_DRAMA -> YouTubeAudioRepository.SHORT_DRAMA_GENRES
+        CatalogSource.YOUTUBE -> YouTubeAudioRepository.DEFAULT_GENRES
+        CatalogSource.TRUYEN_AUDIO_ORG -> TruyenAudioOrgRepository.DEFAULT_GENRES.filter { it.slug != "all" }
+        CatalogSource.TRUYEN_AUDIO_SBS -> TruyenAudioSbsRepository.DEFAULT_GENRES.filter { it.slug != "/the-loai/tat-ca" }
+        else -> emptyList()
+    }
+
+    private fun cacheKeyFor(source: CatalogSource): String = when (source) {
+        CatalogSource.TRUYEN_REVIEW_HAY -> "truyenreviewhay"
+        CatalogSource.ECHOP -> "echop"
+        CatalogSource.TRUYEN_AUDIO_ORG -> "truyenaudio_org"
+        CatalogSource.TRUYEN_AUDIO_SBS -> "truyenaudio_sbs"
+        CatalogSource.AUDIO_STORY -> "audio_story"
+        CatalogSource.YOUTUBE -> "youtube"
+        CatalogSource.SHORT_DRAMA -> "short_drama"
+    }
+
+    private fun sourceForCacheKey(key: String): CatalogSource = when (key) {
+        "truyenreviewhay" -> CatalogSource.TRUYEN_REVIEW_HAY
+        "echop" -> CatalogSource.ECHOP
+        "truyenaudio_org" -> CatalogSource.TRUYEN_AUDIO_ORG
+        "truyenaudio_sbs" -> CatalogSource.TRUYEN_AUDIO_SBS
+        "audio_story" -> CatalogSource.AUDIO_STORY
+        "youtube" -> CatalogSource.YOUTUBE
+        "short_drama" -> CatalogSource.SHORT_DRAMA
+        else -> CatalogSource.TRUYEN_REVIEW_HAY
+    }
+
+    private fun unitLabelFor(source: CatalogSource): String =
+        if (source == CatalogSource.SHORT_DRAMA) "phim" else "truyện"
+
+    private fun canonicalStoryKey(url: String): String {
+        val trimmed = url.trim()
+        if (isYouTubeUrl(trimmed)) {
+            YouTubeAudioRepository.extractVideoId(trimmed)?.let { return "yt:$it" }
+            Regex("[?&]list=([A-Za-z0-9_-]+)").find(trimmed)?.groupValues?.getOrNull(1)?.let {
+                return "ytpl:$it"
+            }
+        }
+        return trimmed.trimEnd('/').lowercase(Locale.ROOT)
+    }
+
+    private fun updateCatalogSectionHeader(title: String, count: Int, unit: String) {
+        binding.tvCatalogSectionTitle.text = title.ifBlank { "Tất cả" }
+        if (count >= 0) {
+            binding.tvCatalogSectionCount.visibility = View.VISIBLE
+            binding.tvCatalogSectionCount.text = "$count $unit"
+        } else {
+            binding.tvCatalogSectionCount.visibility = View.GONE
+        }
+    }
+
+    private fun renderGenrePills(genres: List<GenreOption>, scrollToSelected: Boolean = false) {
+        val normalized = if (genres.isEmpty()) {
+            listOf(GenreOption("", "Tất cả", -1))
+        } else if (genres.any { it.slug.isBlank() }) {
+            genres
+        } else {
+            listOf(GenreOption("", "Tất cả", -1)) + genres
+        }
+        displayedGenres = normalized
+
+        val hasCounts = normalized.any { it.count >= 0 }
+        if (normalized.size <= 1 && !hasCounts) {
+            binding.genrePillScrollBar.visibility = View.GONE
+            binding.genrePillContainer.removeAllViews()
+            return
+        }
+        binding.genrePillScrollBar.visibility = View.VISIBLE
+        binding.genrePillContainer.removeAllViews()
+
+        var selectedView: View? = null
+        for (option in normalized) {
+            val pillView = layoutInflater.inflate(
+                R.layout.item_genre_pill,
+                binding.genrePillContainer,
                 false
-            ) as Chip).apply {
-                id = View.generateViewId()
-                text = option.name
-                tag = option.slug
-                isCheckable = true
+            )
+            val tvName = pillView.findViewById<TextView>(R.id.tvGenrePillName)
+            val tvCount = pillView.findViewById<TextView>(R.id.tvGenrePillCount)
+            tvName.text = option.name
+            if (option.count >= 0) {
+                tvCount.visibility = View.VISIBLE
+                tvCount.text = option.count.toString()
+            } else {
+                tvCount.visibility = View.GONE
             }
-            shortDramaGenreChipIds[option.slug] = chip.id
-            binding.chipGroupShortDramaGenre.addView(chip)
-        }
-        suppressShortDramaGenreChipReload = true
-        shortDramaGenreChipIds[""]?.let { binding.chipGroupShortDramaGenre.check(it) }
-        suppressShortDramaGenreChipReload = false
+            val isSelected = option.slug == currentGenreSlug
+            applyGenrePillStyle(pillView, tvName, tvCount, isSelected)
+            if (isSelected) selectedView = pillView
 
-        binding.chipGroupShortDramaGenre.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (suppressShortDramaGenreChipReload) return@setOnCheckedStateChangeListener
-            val chip = checkedIds.firstOrNull()
-                ?.let { binding.chipGroupShortDramaGenre.findViewById<Chip>(it) }
-                ?: return@setOnCheckedStateChangeListener
-            val slug = (chip.tag as? String).orEmpty()
-            val label = if (slug.isBlank()) "Tất cả" else chip.text.toString()
-            currentGenreSlug = slug
-            currentGenreLabel = label
-            binding.chipGenre.text = "Loại: $currentGenreLabel ▾"
-            if (currentSearchQuery.isNotBlank()) {
-                currentSearchQuery = ""
-                binding.etSearch.setText("")
+            pillView.tag = option.slug
+            pillView.setOnClickListener {
+                val slug = option.slug
+                val label = if (slug.isBlank()) "Tất cả" else option.name
+                currentGenreSlug = slug
+                currentGenreLabel = label
+                if (currentSearchQuery.isNotBlank()) {
+                    currentSearchQuery = ""
+                    binding.etSearch.setText("")
+                }
+                if (currentMarkedFilter != AppPrefs.MARK_NONE) {
+                    currentMarkedFilter = AppPrefs.MARK_NONE
+                    updateMarkedFilterChip()
+                }
+                if (activeSource == CatalogSource.SHORT_DRAMA && currentStatus.isNotBlank()) {
+                    currentStatus = ""
+                    updateStatusFilterChip()
+                }
+                updateGenrePillSelectionStyles()
+                loadCatalogPage(1)
             }
-            if (currentMarkedFilter != AppPrefs.MARK_NONE) {
-                currentMarkedFilter = AppPrefs.MARK_NONE
-                updateMarkedFilterChip()
-            }
-            if (currentStatus.isNotBlank()) {
-                currentStatus = ""
-            }
-            loadCatalogPage(1)
+            binding.genrePillContainer.addView(pillView)
         }
-    }
 
-    private fun syncShortDramaGenreChips(scrollToSelected: Boolean = false) {
-        val chipId = shortDramaGenreChipIds[currentGenreSlug] ?: shortDramaGenreChipIds[""] ?: return
-        suppressShortDramaGenreChipReload = true
-        binding.chipGroupShortDramaGenre.check(chipId)
-        suppressShortDramaGenreChipReload = false
-        if (scrollToSelected) {
-            binding.filterScrollBar.post {
-                val chipView = binding.chipGroupShortDramaGenre.findViewById<View>(chipId) ?: return@post
-                val targetX = (binding.chipGroupShortDramaGenre.left + chipView.left -
-                    (binding.filterScrollBar.width - chipView.width) / 2).coerceAtLeast(0)
-                binding.filterScrollBar.smoothScrollTo(targetX, 0)
+        if (scrollToSelected && selectedView != null) {
+            val targetView = selectedView
+            binding.genrePillScrollBar.post {
+                val targetX = (targetView.left - (binding.genrePillScrollBar.width - targetView.width) / 2)
+                    .coerceAtLeast(0)
+                binding.genrePillScrollBar.smoothScrollTo(targetX, 0)
             }
         }
     }
 
-    private fun showGenreFilterDialog() {
-        val isShortDrama = activeSource == CatalogSource.SHORT_DRAMA
-        val allLabel = if (isShortDrama) "Tất cả phim ngắn" else "Tất cả thể loại"
-        val options = mutableListOf(GenreOption("", allLabel)).apply {
-            addAll(availableGenres)
+    private fun updateGenrePillSelectionStyles() {
+        for (i in 0 until binding.genrePillContainer.childCount) {
+            val pillView = binding.genrePillContainer.getChildAt(i)
+            val slug = (pillView.tag as? String).orEmpty()
+            val tvName = pillView.findViewById<TextView>(R.id.tvGenrePillName) ?: continue
+            val tvCount = pillView.findViewById<TextView>(R.id.tvGenrePillCount) ?: continue
+            applyGenrePillStyle(pillView, tvName, tvCount, slug == currentGenreSlug)
         }
-        val labels = options.map { it.name }.toTypedArray()
-        val checkedIdx = options.indexOfFirst { it.slug == currentGenreSlug }.coerceAtLeast(0)
+    }
+
+    private fun applyGenrePillStyle(
+        pillView: View,
+        tvName: TextView,
+        tvCount: TextView,
+        isSelected: Boolean
+    ) {
+        if (isSelected) {
+            pillView.setBackgroundResource(R.drawable.bg_genre_pill_selected)
+            tvName.setTextColor(ContextCompat.getColor(this, R.color.on_accent))
+            tvName.setTypeface(tvName.typeface, android.graphics.Typeface.BOLD)
+            tvCount.setBackgroundResource(R.drawable.bg_genre_count_selected)
+            tvCount.setTextColor(ContextCompat.getColor(this, R.color.on_accent))
+        } else {
+            pillView.setBackgroundResource(R.drawable.bg_genre_pill_unselected)
+            tvName.setTextColor(ContextCompat.getColor(this, R.color.chip_text_unselected))
+            tvName.setTypeface(null, android.graphics.Typeface.NORMAL)
+            tvCount.setBackgroundResource(R.drawable.bg_genre_count_unselected)
+            tvCount.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+    }
+
+    private fun updateStatusFilterChip() {
+        binding.chipStatusFilter.text = when (currentStatus) {
+            "completed" -> "Full ▾"
+            "ongoing" -> "Đang ra ▾"
+            "downloaded" -> "Đã tải ▾"
+            else -> "Lọc: Tất cả ▾"
+        }
+    }
+
+    private fun showStatusFilterDialog() {
+        val isFree = isFreeSourceActive()
+        val options = if (isFree) {
+            listOf("" to "Tất cả", "downloaded" to "Đã tải trên máy")
+        } else {
+            listOf(
+                "" to "Tất cả",
+                "completed" to "Truyện Full",
+                "ongoing" to "Đang ra",
+                "downloaded" to "Đã tải trên máy"
+            )
+        }
+        val labels = options.map { it.second }.toTypedArray()
+        val checkedIdx = options.indexOfFirst { it.first == currentStatus }.coerceAtLeast(0)
         AlertDialog.Builder(this)
-            .setTitle(if (isShortDrama) "Chọn loại phim ngắn" else "Chọn thể loại")
+            .setTitle("Lọc trạng thái")
             .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
-                val chosen = options[which]
-                currentGenreSlug = chosen.slug
-                currentGenreLabel = if (chosen.slug.isBlank()) "Tất cả" else chosen.name
-                binding.chipGenre.text = if (isShortDrama) {
-                    "Loại: $currentGenreLabel ▾"
-                } else {
-                    "Thể loại: $currentGenreLabel ▾"
-                }
-                if (isShortDrama) {
-                    if (currentSearchQuery.isNotBlank()) {
-                        currentSearchQuery = ""
-                        binding.etSearch.setText("")
-                    }
-                    if (currentMarkedFilter != AppPrefs.MARK_NONE) {
-                        currentMarkedFilter = AppPrefs.MARK_NONE
-                        updateMarkedFilterChip()
-                    }
-                    syncShortDramaGenreChips(scrollToSelected = true)
-                }
+                currentStatus = options[which].first
+                currentMarkedFilter = AppPrefs.MARK_NONE
+                updateStatusFilterChip()
+                updateMarkedFilterChip()
                 dialog.dismiss()
                 loadCatalogPage(1)
             }
@@ -1110,29 +1162,42 @@ class MainActivity : AppCompatActivity() {
                 1
             )
         }
-        val defaultOrder = listOf(
-            CatalogSource.YOUTUBE,
-            CatalogSource.TRUYEN_REVIEW_HAY,
-            CatalogSource.ECHOP,
-            CatalogSource.TRUYEN_AUDIO_ORG,
-            CatalogSource.TRUYEN_AUDIO_SBS,
-            CatalogSource.AUDIO_STORY
-        )
-        val orderedSources = (listOf(activeSource) + defaultOrder.filter { it != activeSource })
-            .let { list ->
+
+        val cacheSnap = catalogCacheRepo.ensureLoaded(forceRefresh = forceRefresh)
+        val hasCache = cacheSnap != null && cacheSnap.totalStories > 0
+        val ytSource = if (activeSource == CatalogSource.SHORT_DRAMA) {
+            CatalogSource.SHORT_DRAMA
+        } else {
+            CatalogSource.YOUTUBE
+        }
+
+        val liveSources = if (hasCache) {
+            listOf(ytSource)
+        } else {
+            val defaultOrder = listOf(
+                CatalogSource.YOUTUBE,
+                CatalogSource.TRUYEN_REVIEW_HAY,
+                CatalogSource.ECHOP,
+                CatalogSource.TRUYEN_AUDIO_ORG,
+                CatalogSource.TRUYEN_AUDIO_SBS,
+                CatalogSource.AUDIO_STORY
+            )
+            (listOf(activeSource) + defaultOrder.filter { it != activeSource }).let { list ->
                 if (activeSource == CatalogSource.SHORT_DRAMA) {
                     list.filter { it != CatalogSource.YOUTUBE }
                 } else {
                     list
                 }
             }
+        }
 
         val ytErrorRef = AtomicReference<String?>(null)
         val results = coroutineScope {
-            orderedSources.map { source ->
+            liveSources.map { source ->
                 async(Dispatchers.IO) {
                     val isYtSource = source == CatalogSource.YOUTUBE || source == CatalogSource.SHORT_DRAMA
-                    val page = withTimeoutOrNull(15_000L) {
+                    val timeoutMs = if (hasCache && isYtSource) 12_000L else 15_000L
+                    val page = withTimeoutOrNull(timeoutMs) {
                         runCatching {
                             when (source) {
                                 CatalogSource.TRUYEN_REVIEW_HAY -> catalogRepo.fetchCatalog(
@@ -1188,22 +1253,40 @@ class MainActivity : AppCompatActivity() {
         }
         lastYouTubeSearchError = ytErrorRef.get()
 
-        var okSources = 0
-        val seenUrls = HashSet<String>()
+        val seenKeys = HashSet<String>()
         val merged = mutableListOf<CatalogStory>()
+        fun appendTagged(source: CatalogSource, story: CatalogStory) {
+            val key = canonicalStoryKey(story.url)
+            if (key.isBlank() || !seenKeys.add(key)) return
+            val badge = shortSourceBadge(source)
+            val cleanGenre = story.genreLabel
+                .removePrefix("YouTube")
+                .removePrefix(" • ")
+                .trim()
+            val taggedGenre = if (cleanGenre.isNotBlank()) "[$badge] $cleanGenre" else "[$badge]"
+            merged.add(story.copy(genreLabel = taggedGenre))
+        }
+
+        // 1. Instant matches from daily catalog cache (all 7 sources)
+        var okSources = 0
+        var totalSources = liveSources.size
+        if (hasCache && cacheSnap != null) {
+            val cachedMatches = catalogCacheRepo.searchAllCached(query) {
+                prefs.getStoryMark(it.url, it.title) != AppPrefs.MARK_NONE
+            }
+            for ((srcKey, story) in cachedMatches) {
+                appendTagged(sourceForCacheKey(srcKey), story)
+            }
+            okSources = cacheSnap.sources.count { it.value.stories.isNotEmpty() }
+            totalSources = cacheSnap.sources.size.coerceAtLeast(okSources)
+        }
+
+        // 2. Live results (YouTube when cache active, or all sources when cache absent)
         for ((source, page) in results) {
             if (page == null) continue
-            okSources++
-            val badge = shortSourceBadge(source)
+            if (!hasCache) okSources++
             for (story in page.stories) {
-                val normUrl = story.url.trim().trimEnd('/').lowercase(Locale.ROOT)
-                if (normUrl.isBlank() || !seenUrls.add(normUrl)) continue
-                val cleanGenre = story.genreLabel
-                    .removePrefix("YouTube")
-                    .removePrefix(" • ")
-                    .trim()
-                val taggedGenre = if (cleanGenre.isNotBlank()) "[$badge] $cleanGenre" else "[$badge]"
-                merged.add(story.copy(genreLabel = taggedGenre))
+                appendTagged(source, story)
             }
         }
 
@@ -1239,10 +1322,11 @@ class MainActivity : AppCompatActivity() {
                 stories = ranked,
                 genres = emptyList(),
                 currentPage = 1,
-                hasNextPage = false
+                hasNextPage = false,
+                totalCount = ranked.size
             ),
             okSources,
-            orderedSources.size
+            totalSources
         )
     }
 
@@ -1280,57 +1364,102 @@ class MainActivity : AppCompatActivity() {
             try {
                 var searchOkSources = 0
                 var searchTotalSources = 6
+                var servedFromCache = false
+                var cacheGenresWithCounts: List<GenreOption>? = null
+                var sectionTotalCount = -1
+
                 val catalogPage = if (isGlobalSearch) {
                     val (pageResult, okCount, totalCount) = searchAllSources(currentSearchQuery, forceRefresh)
                     searchOkSources = okCount
                     searchTotalSources = totalCount
+                    sectionTotalCount = pageResult.stories.size
+                    refreshCatalogSyncUi()
                     pageResult
                 } else {
-                    when (activeSource) {
-                        CatalogSource.ECHOP -> echopRepo.fetchCatalog(
-                            query = "",
-                            sort = currentSort,
-                            page = currentPage,
-                            forceRefresh = forceRefresh
-                        )
-                        CatalogSource.TRUYEN_AUDIO_ORG -> truyenAudioOrgRepo.fetchCatalog(
-                            query = "",
-                            genreSlug = currentGenreSlug,
-                            page = currentPage
-                        )
-                        CatalogSource.TRUYEN_AUDIO_SBS -> truyenAudioSbsRepo.fetchCatalog(
-                            query = "",
-                            genreSlug = currentGenreSlug,
-                            page = currentPage
-                        )
-                        CatalogSource.AUDIO_STORY -> audioStoryStoreRepo.fetchCatalog(
-                            query = "",
-                            page = currentPage
-                        )
-                        CatalogSource.YOUTUBE -> youTubeRepo.fetchCatalog(
-                            query = "",
-                            genreSlug = currentGenreSlug,
-                            page = currentPage
-                        )
-                        CatalogSource.SHORT_DRAMA -> youTubeRepo.fetchShortDramaCatalog(
-                            query = "",
-                            genreSlug = currentGenreSlug,
-                            page = currentPage
-                        )
-                        CatalogSource.TRUYEN_REVIEW_HAY -> catalogRepo.fetchCatalog(
-                            query = "",
-                            genreSlug = currentGenreSlug,
-                            status = currentStatus,
-                            sort = currentSort,
-                            page = currentPage
-                        )
+                    catalogCacheRepo.ensureLoaded(forceRefresh = forceRefresh)
+                    refreshCatalogSyncUi()
+                    val cached = catalogCacheRepo.querySourcePage(
+                        sourceKey = cacheKeyFor(activeSource),
+                        genreSlug = currentGenreSlug,
+                        status = currentStatus,
+                        sort = currentSort,
+                        page = currentPage,
+                        pageSize = 24,
+                        isHidden = { prefs.getStoryMark(it.url, it.title) != AppPrefs.MARK_NONE }
+                    )
+                    if (cached != null) {
+                        servedFromCache = true
+                        cacheGenresWithCounts = cached.genresWithCounts
+                        sectionTotalCount = cached.totalMatchingCount
+                        cached.page
+                    } else {
+                        when (activeSource) {
+                            CatalogSource.ECHOP -> echopRepo.fetchCatalog(
+                                query = "",
+                                sort = currentSort,
+                                page = currentPage,
+                                forceRefresh = forceRefresh
+                            )
+                            CatalogSource.TRUYEN_AUDIO_ORG -> truyenAudioOrgRepo.fetchCatalog(
+                                query = "",
+                                genreSlug = currentGenreSlug,
+                                page = currentPage
+                            )
+                            CatalogSource.TRUYEN_AUDIO_SBS -> truyenAudioSbsRepo.fetchCatalog(
+                                query = "",
+                                genreSlug = currentGenreSlug,
+                                page = currentPage
+                            )
+                            CatalogSource.AUDIO_STORY -> audioStoryStoreRepo.fetchCatalog(
+                                query = "",
+                                page = currentPage
+                            )
+                            CatalogSource.YOUTUBE -> youTubeRepo.fetchCatalog(
+                                query = "",
+                                genreSlug = currentGenreSlug,
+                                page = currentPage
+                            )
+                            CatalogSource.SHORT_DRAMA -> youTubeRepo.fetchShortDramaCatalog(
+                                query = "",
+                                genreSlug = currentGenreSlug,
+                                page = currentPage
+                            )
+                            CatalogSource.TRUYEN_REVIEW_HAY -> catalogRepo.fetchCatalog(
+                                query = "",
+                                genreSlug = currentGenreSlug,
+                                status = currentStatus,
+                                sort = currentSort,
+                                page = currentPage
+                            )
+                        }
                     }
                 }
                 catalogLoadedOnce = true
                 catalogInError = false
-                if (!isGlobalSearch && catalogPage.genres.isNotEmpty()) {
-                    availableGenres = catalogPage.genres
+                if (!isGlobalSearch) {
+                    if (cacheGenresWithCounts != null) {
+                        availableGenres = cacheGenresWithCounts.filter { it.slug.isNotBlank() }
+                        renderGenrePills(cacheGenresWithCounts, scrollToSelected = false)
+                    } else if (catalogPage.genres.isNotEmpty()) {
+                        availableGenres = catalogPage.genres
+                        val withAll = if (catalogPage.genres.any { it.slug.isBlank() }) {
+                            catalogPage.genres
+                        } else {
+                            listOf(GenreOption("", "Tất cả", -1)) + catalogPage.genres
+                        }
+                        renderGenrePills(withAll, scrollToSelected = false)
+                    } else {
+                        renderGenrePills(emptyList(), scrollToSelected = false)
+                    }
+                    updateCatalogSectionHeader(
+                        currentGenreLabel,
+                        if (servedFromCache) sectionTotalCount else catalogPage.totalCount,
+                        unitLabelFor(activeSource)
+                    )
+                } else {
+                    updateCatalogSectionHeader("Kết quả", sectionTotalCount, "mục")
                 }
+
                 hasNextPage = !isGlobalSearch && catalogPage.hasNextPage
                 lastRemoteCatalogStories = catalogPage.stories
 
@@ -1538,6 +1667,33 @@ class MainActivity : AppCompatActivity() {
         if (currentStatus == "downloaded") {
             loadDownloadedCatalog()
             return
+        }
+
+        if (currentSearchQuery.isBlank()) {
+            val cached = catalogCacheRepo.querySourcePage(
+                sourceKey = cacheKeyFor(activeSource),
+                genreSlug = currentGenreSlug,
+                status = currentStatus,
+                sort = currentSort,
+                page = currentPage,
+                pageSize = 24,
+                isHidden = { prefs.getStoryMark(it.url, it.title) != AppPrefs.MARK_NONE }
+            )
+            if (cached != null) {
+                hasNextPage = cached.page.hasNextPage
+                lastRemoteCatalogStories = cached.page.stories
+                availableGenres = cached.genresWithCounts.filter { it.slug.isNotBlank() }
+                renderGenrePills(cached.genresWithCounts, scrollToSelected = false)
+                updateCatalogSectionHeader(currentGenreLabel, cached.totalMatchingCount, unitLabelFor(activeSource))
+                catalogAdapter.submitList(cached.page.stories)
+                updatePaginationBar()
+                if (cached.page.stories.isEmpty()) {
+                    showCatalogError("Không còn truyện phù hợp ở trang này.")
+                } else {
+                    binding.catalogEmptyState.visibility = View.GONE
+                }
+                return
+            }
         }
 
         val visible = lastRemoteCatalogStories.filter {
@@ -3567,6 +3723,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshCatalogSyncUi() {
+        val summary = catalogCacheRepo.getSyncSummary()
+        binding.tvSettingsCatalogSyncStatus.text = if (summary.isLoaded) {
+            val timePart = if (summary.updatedAtDisplay.isNotBlank()) {
+                " • cập nhật ${summary.updatedAtDisplay}"
+            } else {
+                ""
+            }
+            "Nguồn: ${summary.originLabel}$timePart\nTổng: ${summary.totalStories} truyện/phim (tự làm mới mỗi ngày)"
+        } else {
+            "Chưa tải kho dữ liệu đồng bộ hằng ngày. Đang dùng chế độ đọc trực tiếp từ web."
+        }
+    }
+
     private fun setupSettingsUi() {
         val ver = BuildConfig.VERSION_NAME.substringBefore('-')
         binding.tvSettingsUpdateStatus.text = "Phiên bản hiện tại: v$ver"
@@ -3581,6 +3751,31 @@ class MainActivity : AppCompatActivity() {
             prefs.autoDownloadWhenListening = isChecked
             updatePlaybackModeSettingUi()
         }
+        binding.btnRefreshCatalogSync.setOnClickListener {
+            binding.btnRefreshCatalogSync.isEnabled = false
+            binding.tvSettingsCatalogSyncStatus.text = "Đang tải kho dữ liệu mới nhất..."
+            lifecycleScope.launch {
+                val snap = catalogCacheRepo.ensureLoaded(forceRefresh = true)
+                binding.btnRefreshCatalogSync.isEnabled = true
+                refreshCatalogSyncUi()
+                if (snap != null && snap.totalStories > 0) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Đã cập nhật ${snap.totalStories} truyện/phim từ ${snap.originLabel}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    if (currentTabIndex == 0 || catalogLoadedOnce) {
+                        loadCatalogPage(1, forceRefresh = false)
+                    }
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Không tải được kho đồng bộ (sẽ thử lại khi có mạng)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
         binding.btnRefreshDevices.setOnClickListener { refreshDeviceStats(sendHeartbeat = true, showToast = true) }
         binding.btnCheckUpdate.setOnClickListener { checkAppUpdate(silent = false) }
         binding.btnSettingsTimer.setOnClickListener { showSleepTimerDialog() }
@@ -3592,6 +3787,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshSettingsSummary() {
         val rootPath = libraryManager.getAppDownloadRoot().absolutePath
         binding.tvAppDownloadPath.text = "Thư mục tải trong app:\n$rootPath"
+        refreshCatalogSyncUi()
         updateAuthStatusUi()
         updateSleepTimerBadges()
     }

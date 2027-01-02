@@ -61,6 +61,10 @@ class AppPrefs(context: Context) {
     private val listeningPrefs: SharedPreferences =
         context.getSharedPreferences("truyen_listening_list", Context.MODE_PRIVATE)
 
+    init {
+        migrateLegacyStoryMarks()
+    }
+
     val vipLogin: String
         get() = DEFAULT_VIP_LOGIN
 
@@ -242,16 +246,66 @@ class AppPrefs(context: Context) {
         return null
     }
 
+    private fun migrateLegacyStoryMarks() {
+        val snapshot = storyMarksPrefs.all.toMap()
+        if (snapshot.isEmpty()) return
+        val editor = storyMarksPrefs.edit()
+        var changed = false
+        for ((key, rawVal) in snapshot) {
+            val raw = rawVal as? String ?: continue
+            val obj = runCatching { JSONObject(raw) }.getOrNull()
+            val storedUrl = obj?.optString("url", "").orEmpty()
+            val storedTitle = obj?.optString("title", "").orEmpty()
+            val isGeneric = key.lowercase(Locale.ROOT) in GENERIC_MARK_SLUGS
+            val isSocialUrl = isYouTubeUrl(storedUrl) || isTikTokUrl(storedUrl)
+            val newKey = storyMarkKey(storedUrl, storedTitle)
+            if (isGeneric || (isSocialUrl && newKey != key)) {
+                editor.remove(key)
+                if (newKey.isNotBlank() &&
+                    newKey.lowercase(Locale.ROOT) !in GENERIC_MARK_SLUGS &&
+                    newKey != "title:"
+                ) {
+                    editor.putString(newKey, raw)
+                }
+                changed = true
+            }
+        }
+        if (changed) {
+            editor.commit()
+        }
+    }
+
+    private fun isYouTubeUrl(url: String): Boolean =
+        url.contains("youtube.com", ignoreCase = true) ||
+            url.contains("youtu.be", ignoreCase = true)
+
+    private fun isTikTokUrl(url: String): Boolean =
+        url.contains("tiktok.com", ignoreCase = true)
+
     fun storyMarkKey(url: String, title: String): String {
-        if (url.startsWith("http", ignoreCase = true)) {
-            val slug = url
+        val trimmedUrl = url.trim()
+        if (isYouTubeUrl(trimmedUrl)) {
+            YT_VIDEO_ID_REGEX.find(trimmedUrl)?.groupValues?.getOrNull(1)?.let { videoId ->
+                return "yt:$videoId"
+            }
+            YT_PLAYLIST_ID_REGEX.find(trimmedUrl)?.groupValues?.getOrNull(1)?.let { listId ->
+                return "ytpl:$listId"
+            }
+        }
+        if (isTikTokUrl(trimmedUrl)) {
+            TIKTOK_VIDEO_ID_REGEX.find(trimmedUrl)?.groupValues?.getOrNull(1)?.let { videoId ->
+                return "tt:$videoId"
+            }
+        }
+        if (trimmedUrl.startsWith("http", ignoreCase = true)) {
+            val slug = trimmedUrl
                 .substringBefore('?')
                 .substringBefore('#')
                 .trimEnd('/')
                 .substringAfterLast('/')
                 .trim()
                 .lowercase(Locale.ROOT)
-            if (slug.isNotBlank()) return slug
+            if (slug.isNotBlank() && slug !in GENERIC_MARK_SLUGS) return slug
         }
         return "title:${title.trim().lowercase(Locale.ROOT)}"
     }
@@ -297,9 +351,11 @@ class AppPrefs(context: Context) {
 
     fun getStoryMark(url: String, title: String): String {
         val primaryKey = storyMarkKey(url, title)
-        storyMarksPrefs.getString(primaryKey, null)?.let { directRaw ->
-            val mark = runCatching { JSONObject(directRaw).optString("mark", "") }.getOrNull()
-            if (!mark.isNullOrBlank()) return mark
+        if (primaryKey.lowercase(Locale.ROOT) !in GENERIC_MARK_SLUGS) {
+            storyMarksPrefs.getString(primaryKey, null)?.let { directRaw ->
+                val mark = runCatching { JSONObject(directRaw).optString("mark", "") }.getOrNull()
+                if (!mark.isNullOrBlank()) return mark
+            }
         }
 
         val normalizedTitle = title.trim().lowercase(Locale.ROOT)
@@ -432,5 +488,16 @@ class AppPrefs(context: Context) {
         private const val KEY_AUTO_DOWNLOAD_WHEN_LISTENING = "auto_download_when_listening"
         private const val KEY_DARK_THEME = "dark_theme_enabled"
         private const val KEY_SESSION_WATCHDOG = "session_watchdog_enabled"
+
+        private val YT_VIDEO_ID_REGEX =
+            Regex("(?:[?&]v=|youtu\\.be/|youtube\\.com/shorts/)([A-Za-z0-9_-]{11})")
+        private val YT_PLAYLIST_ID_REGEX =
+            Regex("[?&]list=([A-Za-z0-9_-]+)")
+        private val TIKTOK_VIDEO_ID_REGEX =
+            Regex("/video/(\\d+)")
+        private val GENERIC_MARK_SLUGS = setOf(
+            "watch", "playlist", "video", "audio", "story", "stories",
+            "index.php", "index.html", "nghe", "play"
+        )
     }
 }
