@@ -79,6 +79,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -882,9 +883,24 @@ class MainActivity : AppCompatActivity() {
         CatalogSource.SHORT_DRAMA -> "Phim ngắn"
     }
 
-    private suspend fun searchAllSources(query: String, forceRefresh: Boolean): Pair<CatalogPage, Int> {
+    private fun normalizeSearchText(raw: String): String {
+        val decomposed = Normalizer.normalize(raw, Normalizer.Form.NFD)
+        return Regex("\\p{InCombiningDiacriticalMarks}+")
+            .replace(decomposed, "")
+            .replace('đ', 'd')
+            .replace('Đ', 'D')
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private suspend fun searchAllSources(
+        query: String,
+        forceRefresh: Boolean
+    ): Triple<CatalogPage, Int, Int> {
         if (isTikTokUrl(query)) {
-            return youTubeRepo.fetchShortDramaCatalog(query, "", 1) to 1
+            return Triple(youTubeRepo.fetchShortDramaCatalog(query, "", 1), 1, 1)
         }
         val defaultOrder = listOf(
             CatalogSource.YOUTUBE,
@@ -899,7 +915,7 @@ class MainActivity : AppCompatActivity() {
         val results = coroutineScope {
             orderedSources.map { source ->
                 async(Dispatchers.IO) {
-                    val page = withTimeoutOrNull(12_000L) {
+                    val page = withTimeoutOrNull(15_000L) {
                         runCatching {
                             when (source) {
                                 CatalogSource.TRUYEN_REVIEW_HAY -> catalogRepo.fetchCatalog(
@@ -965,12 +981,44 @@ class MainActivity : AppCompatActivity() {
                 merged.add(story.copy(genreLabel = taggedGenre))
             }
         }
-        return CatalogPage(
-            stories = merged,
-            genres = emptyList(),
-            currentPage = 1,
-            hasNextPage = false
-        ) to okSources
+
+        val ranked = if (!isYouTubeUrl(query) && !isTikTokUrl(query)) {
+            val normQuery = normalizeSearchText(query)
+            val queryTokens = normQuery.split(' ').filter { it.isNotBlank() }
+            if (queryTokens.isNotEmpty()) {
+                merged.withIndex().sortedWith(
+                    compareByDescending<IndexedValue<CatalogStory>> { (_, story) ->
+                        val hayTitle = normalizeSearchText(story.title)
+                        val hayAll = normalizeSearchText("${story.title} ${story.genreLabel}")
+                        val titleHits = queryTokens.count { hayTitle.contains(it) }
+                        val allHits = queryTokens.count { hayAll.contains(it) }
+                        val tier = when {
+                            hayTitle.contains(normQuery) -> 4
+                            titleHits == queryTokens.size -> 3
+                            allHits == queryTokens.size -> 2
+                            allHits > 0 -> 1
+                            else -> 0
+                        }
+                        tier * 10_000 + titleHits * 100 + allHits
+                    }.thenBy { it.index }
+                ).map { it.value }
+            } else {
+                merged
+            }
+        } else {
+            merged
+        }
+
+        return Triple(
+            CatalogPage(
+                stories = ranked,
+                genres = emptyList(),
+                currentPage = 1,
+                hasNextPage = false
+            ),
+            okSources,
+            orderedSources.size
+        )
     }
 
     private fun loadCatalogPage(page: Int, forceRefresh: Boolean = false) {
@@ -996,9 +1044,11 @@ class MainActivity : AppCompatActivity() {
         catalogLoadJob = lifecycleScope.launch {
             try {
                 var searchOkSources = 0
+                var searchTotalSources = 6
                 val catalogPage = if (isGlobalSearch) {
-                    val (pageResult, okCount) = searchAllSources(currentSearchQuery, forceRefresh)
+                    val (pageResult, okCount, totalCount) = searchAllSources(currentSearchQuery, forceRefresh)
                     searchOkSources = okCount
+                    searchTotalSources = totalCount
                     pageResult
                 } else {
                     when (activeSource) {
@@ -1059,7 +1109,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     catalogPage.stories.isEmpty() -> showCatalogError(
                         when {
-                            isGlobalSearch -> "Không tìm thấy \"$currentSearchQuery\" trên 6 nguồn."
+                            isGlobalSearch -> "Không tìm thấy \"$currentSearchQuery\" trên $searchTotalSources nguồn."
                             activeSource == CatalogSource.SHORT_DRAMA -> "Không tìm thấy phim ngắn phù hợp thể loại này."
                             else -> "Không tìm thấy truyện phù hợp bộ lọc."
                         }
@@ -1069,7 +1119,7 @@ class MainActivity : AppCompatActivity() {
                     else -> binding.catalogEmptyState.visibility = View.GONE
                 }
                 if (isGlobalSearch) {
-                    binding.tvPageInfo.text = "Tìm $searchOkSources/6 nguồn • ${visibleStories.size} kết quả"
+                    binding.tvPageInfo.text = "Tìm $searchOkSources/$searchTotalSources nguồn • ${visibleStories.size} kết quả"
                     binding.btnPrevPage.isEnabled = false
                     binding.btnNextPage.isEnabled = false
                 } else {

@@ -14,10 +14,13 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamType
 import okhttp3.OkHttpClient as RawOkHttpClient
 import okhttp3.Request as RawRequest
 import java.text.Normalizer
@@ -76,16 +79,7 @@ class YouTubeAudioRepository {
         }
 
         val searchQuery = when {
-            trimmedQuery.isNotBlank() -> {
-                if (trimmedQuery.contains("audio", ignoreCase = true) ||
-                    trimmedQuery.contains("truyện", ignoreCase = true) ||
-                    trimmedQuery.contains("truyen", ignoreCase = true)
-                ) {
-                    trimmedQuery
-                } else {
-                    "$trimmedQuery truyện audio"
-                }
-            }
+            trimmedQuery.isNotBlank() -> trimmedQuery
             genreSlug.isNotBlank() -> {
                 if (genreSlug.equals("thao-lac", ignoreCase = true)) {
                     "Thảo Lác truyện audio"
@@ -98,7 +92,7 @@ class YouTubeAudioRepository {
 
         val safePage = page.coerceAtLeast(1)
         val extractor = ServiceList.YouTube.getSearchExtractor(searchQuery)
-        val infoPage = if (safePage == 1) {
+        var infoPage = if (safePage == 1) {
             extractor.fetchPage()
             extractor.initialPage
         } else {
@@ -111,14 +105,35 @@ class YouTubeAudioRepository {
             }
         }
 
-        val next = infoPage.nextPage
-        if (next != null && Page.isValid(next)) {
-            nextPageCache[searchQuery] = next
+        var effectiveQuery = searchQuery
+        var stories = if (trimmedQuery.isNotBlank()) {
+            mapSearchItemsDirect(infoPage.items, minDurationSec = 30L, labelPrefix = "YouTube")
         } else {
-            nextPageCache.remove(searchQuery)
+            groupSearchItems(infoPage.items, minDurationSec = 60L, labelPrefix = "YouTube")
         }
 
-        val stories = groupSearchItems(infoPage.items, minDurationSec = 60L, labelPrefix = "YouTube")
+        if (trimmedQuery.isNotBlank() &&
+            safePage == 1 &&
+            stories.isEmpty() &&
+            !trimmedQuery.contains("audio", ignoreCase = true) &&
+            !trimmedQuery.contains("truyện", ignoreCase = true) &&
+            !trimmedQuery.contains("truyen", ignoreCase = true)
+        ) {
+            val fallbackQuery = "$trimmedQuery truyện audio"
+            val fallbackExtractor = ServiceList.YouTube.getSearchExtractor(fallbackQuery)
+            fallbackExtractor.fetchPage()
+            infoPage = fallbackExtractor.initialPage
+            effectiveQuery = fallbackQuery
+            stories = mapSearchItemsDirect(infoPage.items, minDurationSec = 30L, labelPrefix = "YouTube")
+        }
+
+        val next = infoPage.nextPage
+        if (next != null && Page.isValid(next)) {
+            nextPageCache[effectiveQuery] = next
+        } else {
+            nextPageCache.remove(effectiveQuery)
+        }
+
         CatalogPage(
             stories = stories,
             genres = DEFAULT_GENRES,
@@ -176,15 +191,7 @@ class YouTubeAudioRepository {
             null
         }
         val searchQuery = when {
-            trimmedQuery.isNotBlank() -> {
-                if (trimmedQuery.contains("phim", ignoreCase = true) ||
-                    trimmedQuery.contains("drama", ignoreCase = true)
-                ) {
-                    trimmedQuery
-                } else {
-                    "$trimmedQuery phim ngắn"
-                }
-            }
+            trimmedQuery.isNotBlank() -> trimmedQuery
             selectedCategory != null -> selectedCategory.searchQuery
             genreSlug.isNotBlank() -> "phim ngắn $genreSlug thuyết minh full"
             else -> "phim ngắn trung quốc thuyết minh full"
@@ -192,7 +199,7 @@ class YouTubeAudioRepository {
 
         val safePage = page.coerceAtLeast(1)
         val extractor = ServiceList.YouTube.getSearchExtractor(searchQuery)
-        val infoPage = if (safePage == 1) {
+        var infoPage = if (safePage == 1) {
             extractor.fetchPage()
             extractor.initialPage
         } else {
@@ -205,19 +212,39 @@ class YouTubeAudioRepository {
             }
         }
 
-        val next = infoPage.nextPage
-        if (next != null && Page.isValid(next)) {
-            nextPageCache[searchQuery] = next
-        } else {
-            nextPageCache.remove(searchQuery)
-        }
-
         val labelPrefix = if (selectedCategory != null) {
             "Phim ngắn • ${selectedCategory.name}"
         } else {
             "Phim ngắn"
         }
-        val stories = groupSearchItems(infoPage.items, minDurationSec = 30L, labelPrefix = labelPrefix)
+        var effectiveQuery = searchQuery
+        var stories = if (trimmedQuery.isNotBlank()) {
+            mapSearchItemsDirect(infoPage.items, minDurationSec = 20L, labelPrefix = "Phim ngắn")
+        } else {
+            groupSearchItems(infoPage.items, minDurationSec = 30L, labelPrefix = labelPrefix)
+        }
+
+        if (trimmedQuery.isNotBlank() &&
+            safePage == 1 &&
+            stories.isEmpty() &&
+            !trimmedQuery.contains("phim", ignoreCase = true) &&
+            !trimmedQuery.contains("drama", ignoreCase = true)
+        ) {
+            val fallbackQuery = "$trimmedQuery phim ngắn"
+            val fallbackExtractor = ServiceList.YouTube.getSearchExtractor(fallbackQuery)
+            fallbackExtractor.fetchPage()
+            infoPage = fallbackExtractor.initialPage
+            effectiveQuery = fallbackQuery
+            stories = mapSearchItemsDirect(infoPage.items, minDurationSec = 20L, labelPrefix = "Phim ngắn")
+        }
+
+        val next = infoPage.nextPage
+        if (next != null && Page.isValid(next)) {
+            nextPageCache[effectiveQuery] = next
+        } else {
+            nextPageCache.remove(effectiveQuery)
+        }
+
         CatalogPage(
             stories = stories,
             genres = SHORT_DRAMA_GENRES,
@@ -247,6 +274,42 @@ class YouTubeAudioRepository {
                 resp.request.url.toString()
             }
         }.getOrDefault(clean)
+    }
+
+    private fun mapSearchItemsDirect(
+        items: List<InfoItem>,
+        minDurationSec: Long = 30L,
+        labelPrefix: String = "YouTube"
+    ): List<CatalogStory> {
+        val result = mutableListOf<CatalogStory>()
+        for (item in items) {
+            when (item) {
+                is StreamInfoItem -> {
+                    if (item.streamType == StreamType.LIVE_STREAM ||
+                        item.streamType == StreamType.AUDIO_LIVE_STREAM
+                    ) {
+                        continue
+                    }
+                    if (item.duration > 0L && item.duration < minDurationSec) continue
+                    val url = item.url?.takeIf { it.isNotBlank() } ?: continue
+                    val title = item.name?.takeIf { it.isNotBlank() } ?: continue
+                    result.add(
+                        CatalogStory(
+                            url = url,
+                            title = title,
+                            coverUrl = item.thumbnails.lastOrNull()?.url,
+                            isFull = true,
+                            chapterCountText = formatDurationShort(item.duration),
+                            genreLabel = "$labelPrefix • ${item.uploaderName.orEmpty()}".trimEnd(' ', '•')
+                        )
+                    )
+                }
+                is PlaylistInfoItem -> {
+                    mapItemToCatalogStory(item, minDurationSec, labelPrefix)?.let { result.add(it) }
+                }
+            }
+        }
+        return result
     }
 
     private fun groupSearchItems(
@@ -658,7 +721,11 @@ class YouTubeAudioRepository {
             if (initialized) return
             synchronized(this) {
                 if (!initialized) {
-                    NewPipe.init(OkHttpNewPipeDownloader())
+                    NewPipe.init(
+                        OkHttpNewPipeDownloader(),
+                        Localization("vi", "VN"),
+                        ContentCountry("VN")
+                    )
                     initialized = true
                 }
             }
@@ -668,6 +735,7 @@ class YouTubeAudioRepository {
             return url.contains("youtube.com/watch", ignoreCase = true) ||
                 url.contains("youtu.be/", ignoreCase = true) ||
                 url.contains("youtube.com/playlist", ignoreCase = true) ||
+                url.contains("youtube.com/shorts/", ignoreCase = true) ||
                 url.contains("m.youtube.com/", ignoreCase = true)
         }
 
@@ -710,7 +778,7 @@ class YouTubeAudioRepository {
             "(?:tập|tap|phần|phan|chương|chuong|ep\\.?|p\\.?)\\s*(\\d+)",
             RegexOption.IGNORE_CASE
         )
-        private val VIDEO_ID_REGEX = Regex("(?:v=|youtu\\.be/)([A-Za-z0-9_-]{11})")
+        private val VIDEO_ID_REGEX = Regex("(?:v=|youtu\\.be/|shorts/)([A-Za-z0-9_-]{11})")
         private val BRACKET_TAG_REGEX = Regex("\\[[^\\]]*]|\\([^)]*\\)")
         private val META_SEGMENT_REGEX = Regex(
             "^\\s*(?:full|truyện\\s*audio|truyen\\s*audio|audio|ngôn\\s*tình|ngon\\s*tinh|tiên\\s*hiệp|tien\\s*hiep|" +
