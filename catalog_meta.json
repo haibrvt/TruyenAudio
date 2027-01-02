@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "schemaVersion": 1,
+  "updatedAt": "2027-01-02T16:48:47Z",
+  "updatedAtDisplay": "23:48 02/01/2027",
+  "totalStories": 1884,
+  "sourceCounts": {
+    "truyenreviewhay": 521,
+    "echop": 275,
+    "truyenaudio_org": 600,
+    "truyenaudio_sbs": 69,
+    "audio_story": 17,
+    "youtube": 104,
+    "short_drama": 298
+  }
+}
