@@ -1,17 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_primary">#0b1020</color>
-    <color name="bg_surface">#141b2d</color>
-    <color name="bg_surface_alt">#1c253d</color>
-    <color name="stroke_subtle">#293552</color>
+    <color name="bg_primary">#F9FAFB</color>
+    <color name="bg_surface">#FFFFFF</color>
+    <color name="bg_surface_alt">#F3F4F6</color>
+    <color name="bg_poster_placeholder">#E5E7EB</color>
+    <color name="stroke_subtle">#E5E7EB</color>
 
-    <color name="text_primary">#f8fafc</color>
-    <color name="text_secondary">#94a3b8</color>
-    <color name="text_muted">#64748b</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_muted">#6B7280</color>
 
-    <color name="accent_purple">#9333ea</color>
-    <color name="accent_purple_light">#a855f7</color>
-    <color name="accent_emerald">#10b981</color>
-    <color name="accent_amber">#f59e0b</color>
-    <color name="accent_red">#ef4444</color>
+    <color name="accent_crimson">#D81B4A</color>
+    <color name="accent_crimson_light">#E11D48</color>
+    <color name="accent_crimson_soft">#FFF1F4</color>
+    <color name="accent_purple">#D81B4A</color>
+    <color name="accent_purple_light">#E11D48</color>
+    <color name="accent_emerald">#059669</color>
+    <color name="accent_amber">#D97706</color>
+    <color name="accent_red">#DC2626</color>
+
+    <color name="chip_bg_unselected">#FFFFFF</color>
+    <color name="chip_stroke_unselected">#E5E7EB</color>
+    <color name="chip_text_unselected">#374151</color>
+
+    <color name="on_accent">#FFFFFF</color>
+    <color name="poster_overlay_text">#FFFFFF</color>
+    <color name="poster_overlay_muted">#E5E7EB</color>
+    <color name="poster_gold">#FBBF24</color>
 </resources>

@@ -1,9 +1,11 @@
 package com.personal.truyenaudio.ui
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.personal.truyenaudio.R
@@ -49,39 +51,56 @@ class CatalogStoryAdapter(
 
     inner class VH(private val b: ItemCatalogStoryBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(story: CatalogStory) {
+            val ctx = b.root.context
             b.tvCatalogTitle.text = story.title
             if (story.coverUrl != null) {
                 b.ivCatalogCover.load(story.coverUrl) {
                     crossfade(true)
-                    placeholder(R.drawable.ic_book_audio)
-                    error(R.drawable.ic_book_audio)
+                    placeholder(R.drawable.bg_poster_placeholder)
+                    error(R.drawable.bg_poster_placeholder)
                 }
             } else {
-                b.ivCatalogCover.setImageResource(R.drawable.ic_book_audio)
+                b.ivCatalogCover.setImageResource(R.drawable.bg_poster_placeholder)
             }
 
             if (story.isFull) {
                 b.tvCatalogStatusBadge.text = "FULL"
-                b.tvCatalogStatusBadge.setBackgroundColor(
-                    ContextCompat.getColor(b.root.context, R.color.accent_emerald)
+                ViewCompat.setBackgroundTintList(
+                    b.tvCatalogStatusBadge,
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.accent_emerald))
                 )
             } else {
                 b.tvCatalogStatusBadge.text = "ĐANG RA"
-                b.tvCatalogStatusBadge.setBackgroundColor(
-                    ContextCompat.getColor(b.root.context, R.color.accent_amber)
+                ViewCompat.setBackgroundTintList(
+                    b.tvCatalogStatusBadge,
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.accent_amber))
                 )
             }
 
-            val metaParts = listOfNotNull(
-                story.genreLabel.takeIf { it.isNotBlank() },
-                story.chapterCountText.takeIf { it.isNotBlank() }
-            )
-            b.tvCatalogMeta.text = metaParts.joinToString(" • ")
+            val rawGenre = story.genreLabel.trim()
+            val (sourceTag, subtitle) = splitSourceTagAndSubtitle(rawGenre)
+            b.tvCatalogSourceTag.text = sourceTag
+            b.tvCatalogSourceTag.visibility = if (sourceTag.isNotBlank()) View.VISIBLE else View.GONE
+
+            val chapterText = story.chapterCountText.trim()
+            b.tvCatalogChapterBadge.text = chapterText
+            b.tvCatalogChapterBadge.visibility = if (chapterText.isNotBlank()) View.VISIBLE else View.GONE
+
+            if (subtitle.isNotBlank()) {
+                b.tvCatalogMeta.visibility = View.VISIBLE
+                b.tvCatalogMeta.text = subtitle
+            } else {
+                b.tvCatalogMeta.visibility = View.GONE
+            }
 
             val dlCount = downloadedCountProvider(story)
             if (dlCount > 0) {
                 b.tvCatalogDownloadedBadge.visibility = View.VISIBLE
-                b.tvCatalogDownloadedBadge.text = "Đã tải $dlCount tập"
+                b.tvCatalogDownloadedBadge.text = "✓ $dlCount tập"
+                ViewCompat.setBackgroundTintList(
+                    b.tvCatalogDownloadedBadge,
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.accent_emerald))
+                )
             } else {
                 b.tvCatalogDownloadedBadge.visibility = View.GONE
             }
@@ -90,15 +109,17 @@ class CatalogStoryAdapter(
                 AppPrefs.MARK_LISTENED -> {
                     b.tvCatalogMarkBadge.visibility = View.VISIBLE
                     b.tvCatalogMarkBadge.text = "ĐÃ NGHE"
-                    b.tvCatalogMarkBadge.setBackgroundColor(
-                        ContextCompat.getColor(b.root.context, R.color.accent_purple)
+                    ViewCompat.setBackgroundTintList(
+                        b.tvCatalogMarkBadge,
+                        ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.accent_crimson))
                     )
                 }
                 AppPrefs.MARK_IGNORED -> {
                     b.tvCatalogMarkBadge.visibility = View.VISIBLE
                     b.tvCatalogMarkBadge.text = "KHÔNG NGHE"
-                    b.tvCatalogMarkBadge.setBackgroundColor(
-                        ContextCompat.getColor(b.root.context, R.color.accent_red)
+                    ViewCompat.setBackgroundTintList(
+                        b.tvCatalogMarkBadge,
+                        ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.accent_red))
                     )
                 }
                 else -> {
@@ -112,6 +133,28 @@ class CatalogStoryAdapter(
                 true
             }
             b.root.setOnClickListener { onClick(story) }
+        }
+
+        private fun splitSourceTagAndSubtitle(rawGenre: String): Pair<String, String> {
+            if (rawGenre.isBlank()) return "" to ""
+            if (rawGenre.startsWith("[")) {
+                val closeIdx = rawGenre.indexOf(']')
+                if (closeIdx > 1) {
+                    val tag = rawGenre.substring(1, closeIdx).trim()
+                    val rest = rawGenre.substring(closeIdx + 1)
+                        .trim()
+                        .removePrefix("•")
+                        .trim()
+                    return tag to rest
+                }
+            }
+            val bulletIdx = rawGenre.indexOf('•')
+            if (bulletIdx > 0) {
+                val tag = rawGenre.substring(0, bulletIdx).trim()
+                val rest = rawGenre.substring(bulletIdx + 1).trim()
+                return tag to rest
+            }
+            return rawGenre to ""
         }
     }
 }
@@ -238,6 +281,7 @@ class RemoteChapterAdapter(
 
     inner class VH(private val b: ItemRemoteChapterBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(ch: DownloadableChapter) {
+            val ctx = b.root.context
             b.tvRemoteChapterTitle.text = "${ch.chapterNumber}. ${ch.title}"
             if (watchMode) {
                 b.cbChapterSelect.setOnCheckedChangeListener(null)
@@ -252,20 +296,29 @@ class RemoteChapterAdapter(
                     p.chapterId == cleanUrl || p.chapterId == ch.downloadUrl
                 } == true
 
+                b.remoteChapterCard.setBackgroundResource(
+                    if (isCurrentWatched) R.drawable.bg_card_active else R.drawable.bg_card
+                )
                 if (isCurrentWatched) {
                     val posMs = watchProgress?.positionMs ?: 0L
                     val timePart = if (posMs > 0L) " (${formatDuration(posMs)})" else ""
                     b.tvRemoteChapterState.text = "Đang xem dở$timePart"
                     b.tvRemoteChapterState.setTextColor(
-                        ContextCompat.getColor(b.root.context, R.color.accent_purple_light)
+                        ContextCompat.getColor(ctx, R.color.accent_crimson_light)
                     )
                     b.btnPlayDownloaded.text = "Xem tiếp"
+                    b.btnPlayDownloaded.setTextColor(
+                        ContextCompat.getColor(ctx, R.color.accent_crimson_light)
+                    )
                 } else {
                     b.tvRemoteChapterState.text = "Xem trực tuyến"
                     b.tvRemoteChapterState.setTextColor(
-                        ContextCompat.getColor(b.root.context, R.color.accent_emerald)
+                        ContextCompat.getColor(ctx, R.color.accent_emerald)
                     )
                     b.btnPlayDownloaded.text = "Xem"
+                    b.btnPlayDownloaded.setTextColor(
+                        ContextCompat.getColor(ctx, R.color.accent_emerald)
+                    )
                 }
 
                 b.root.setOnClickListener { onPlayDownloaded(ch) }
@@ -278,13 +331,17 @@ class RemoteChapterAdapter(
             val isDownloaded = downloadedIds.contains(ch.id)
             val isActive = activeChapterId == ch.id
             val timePart = if (isActive && activePositionMs > 0L) " (${formatDuration(activePositionMs)})" else ""
+
+            b.remoteChapterCard.setBackgroundResource(
+                if (isActive) R.drawable.bg_card_active else R.drawable.bg_card
+            )
             if (isDownloaded) {
                 b.btnDownloadOne.visibility = View.GONE
                 b.tvRemoteChapterState.text = if (isActive) "Đã tải • Đang nghe dở$timePart" else "Đã tải về máy"
                 b.tvRemoteChapterState.setTextColor(
                     ContextCompat.getColor(
-                        b.root.context,
-                        if (isActive) R.color.accent_purple_light else R.color.accent_emerald
+                        ctx,
+                        if (isActive) R.color.accent_crimson_light else R.color.accent_emerald
                     )
                 )
             } else {
@@ -292,12 +349,18 @@ class RemoteChapterAdapter(
                 b.tvRemoteChapterState.text = if (isActive) "Đang nghe dở$timePart" else "Nghe trực tuyến"
                 b.tvRemoteChapterState.setTextColor(
                     ContextCompat.getColor(
-                        b.root.context,
-                        if (isActive) R.color.accent_purple_light else R.color.text_muted
+                        ctx,
+                        if (isActive) R.color.accent_crimson_light else R.color.text_muted
                     )
                 )
             }
             b.btnPlayDownloaded.text = if (isActive) "Nghe tiếp" else "Nghe"
+            b.btnPlayDownloaded.setTextColor(
+                ContextCompat.getColor(
+                    ctx,
+                    if (isActive) R.color.accent_crimson_light else R.color.accent_emerald
+                )
+            )
 
             b.cbChapterSelect.setOnCheckedChangeListener(null)
             b.cbChapterSelect.isChecked = selectedIds.contains(ch.id)

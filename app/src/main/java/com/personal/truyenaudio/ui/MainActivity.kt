@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -26,7 +28,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.addTextChangedListener
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
@@ -35,6 +41,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import coil.load
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -81,6 +88,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : AppCompatActivity() {
 
@@ -109,9 +117,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var downloader: AudioFileDownloader
     private var activeSource = CatalogSource.TRUYEN_REVIEW_HAY
     private var lastFreeSource = CatalogSource.ECHOP
+    private var currentTabIndex = 0
     private var suppressStatusChipReload = false
     private var suppressFreeSourceChipReload = false
     private var suppressShortDramaGenreChipReload = false
+    private var suppressThemeSwitch = false
+    private var suppressBottomNavReload = false
+    private var lastYouTubeSearchError: String? = null
     private val shortDramaGenreChipIds = LinkedHashMap<String, Int>()
     private var activePlayingCatalogStory: CatalogStory? = null
     private var activeFreeDetail: RemoteStoryDetail? = null
@@ -208,11 +220,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val initialPrefs = AppPrefs(this)
+        val initialDark = initialPrefs.darkThemeEnabled
+        val targetMode = if (initialDark) {
+            AppCompatDelegate.MODE_NIGHT_YES
+        } else {
+            AppCompatDelegate.MODE_NIGHT_NO
+        }
+        if (AppCompatDelegate.getDefaultNightMode() != targetMode) {
+            AppCompatDelegate.setDefaultNightMode(targetMode)
+        }
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        prefs = AppPrefs(this)
+        prefs = initialPrefs
+        applySystemBarAppearance(prefs.darkThemeEnabled)
+
+        if (savedInstanceState != null) {
+            val savedSourceName = savedInstanceState.getString(STATE_ACTIVE_SOURCE)
+            activeSource = runCatching {
+                if (savedSourceName != null) CatalogSource.valueOf(savedSourceName) else activeSource
+            }.getOrDefault(CatalogSource.TRUYEN_REVIEW_HAY)
+            val savedFreeName = savedInstanceState.getString(STATE_LAST_FREE_SOURCE)
+            lastFreeSource = runCatching {
+                if (savedFreeName != null) CatalogSource.valueOf(savedFreeName) else lastFreeSource
+            }.getOrDefault(CatalogSource.ECHOP)
+            currentTabIndex = savedInstanceState.getInt(STATE_CURRENT_TAB, 0)
+            currentSearchQuery = savedInstanceState.getString(STATE_SEARCH_QUERY, "")
+            currentGenreSlug = savedInstanceState.getString(STATE_GENRE_SLUG, "")
+            currentGenreLabel = savedInstanceState.getString(STATE_GENRE_LABEL, "Tất cả")
+            currentStatus = savedInstanceState.getString(STATE_STATUS, "")
+            currentSort = savedInstanceState.getString(STATE_SORT, "newest")
+        }
+
         libraryManager = OfflineLibraryManager(this)
         echopCacheManager = EchopCacheManager(this)
         catalogRepo = CatalogRepository(this, prefs)
@@ -239,6 +280,9 @@ class MainActivity : AppCompatActivity() {
         setupSettingsUi()
         setupMiniPlayer()
         setupBackNavigation()
+        if (savedInstanceState != null) {
+            restoreUiFromSavedState()
+        }
         connectMediaController()
         loadOfflineLibrary()
         startInitialCatalogAndAuth()
@@ -246,6 +290,114 @@ class MainActivity : AppCompatActivity() {
         refreshDeviceStats(sendHeartbeat = true)
         checkAppUpdate(silent = true)
         mainHandler.post(playerTickRunnable)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_ACTIVE_SOURCE, activeSource.name)
+        outState.putString(STATE_LAST_FREE_SOURCE, lastFreeSource.name)
+        outState.putInt(STATE_CURRENT_TAB, currentTabIndex)
+        outState.putString(STATE_SEARCH_QUERY, currentSearchQuery)
+        outState.putString(STATE_GENRE_SLUG, currentGenreSlug)
+        outState.putString(STATE_GENRE_LABEL, currentGenreLabel)
+        outState.putString(STATE_STATUS, currentStatus)
+        outState.putString(STATE_SORT, currentSort)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (binding.rvCatalog.layoutManager as? GridLayoutManager)?.spanCount =
+            calculateCatalogSpanCount()
+    }
+
+    private fun calculateCatalogSpanCount(): Int {
+        val widthDp = resources.configuration.screenWidthDp
+        return when {
+            widthDp >= 840 -> 4
+            widthDp >= 520 -> 3
+            else -> 2
+        }
+    }
+
+    private fun applySystemBarAppearance(isDark: Boolean) {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
+    }
+
+    private fun updateThemeToggleUi() {
+        val isDark = prefs.darkThemeEnabled
+        binding.btnThemeToggle.setImageResource(
+            if (isDark) R.drawable.ic_light_mode else R.drawable.ic_dark_mode
+        )
+        binding.btnThemeToggle.contentDescription = if (isDark) {
+            "Chuyển sang giao diện sáng"
+        } else {
+            "Chuyển sang giao diện tối"
+        }
+    }
+
+    private fun updateThemeSettingsUi() {
+        val isDark = prefs.darkThemeEnabled
+        suppressThemeSwitch = true
+        binding.switchDarkTheme.isChecked = isDark
+        suppressThemeSwitch = false
+        binding.tvSettingsThemeDesc.text = if (isDark) {
+            "Đang dùng giao diện tối (#0B0B0F)"
+        } else {
+            "Đang dùng giao diện sáng (#F9FAFB)"
+        }
+    }
+
+    private fun toggleTheme(dark: Boolean) {
+        if (prefs.darkThemeEnabled == dark) return
+        prefs.darkThemeEnabled = dark
+        updateThemeToggleUi()
+        updateThemeSettingsUi()
+        AppCompatDelegate.setDefaultNightMode(
+            if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+    }
+
+    private fun restoreUiFromSavedState() {
+        val targetNavId = when (currentTabIndex) {
+            1 -> R.id.nav_offline
+            2 -> R.id.nav_settings
+            else -> if (isFreeSourceActive()) R.id.nav_echop else R.id.nav_online
+        }
+        suppressBottomNavReload = true
+        binding.bottomNav.selectedItemId = targetNavId
+        suppressBottomNavReload = false
+
+        applySourceHeaderAndFilters(activeSource)
+        availableGenres = when (activeSource) {
+            CatalogSource.SHORT_DRAMA -> YouTubeAudioRepository.SHORT_DRAMA_GENRES
+            CatalogSource.YOUTUBE -> YouTubeAudioRepository.DEFAULT_GENRES
+            else -> emptyList()
+        }
+        binding.chipGenre.text = if (activeSource == CatalogSource.SHORT_DRAMA) {
+            "Loại: $currentGenreLabel ▾"
+        } else {
+            "Thể loại: $currentGenreLabel ▾"
+        }
+        val sortLabel = sortOptions.firstOrNull { it.first == currentSort }?.second ?: "Mới cập nhật"
+        binding.chipSort.text = "$sortLabel ▾"
+        suppressStatusChipReload = true
+        val statusChipId = when (currentStatus) {
+            "completed" -> R.id.chipStatusFull
+            "ongoing" -> R.id.chipStatusOngoing
+            "downloaded" -> R.id.chipStatusDownloaded
+            else -> R.id.chipStatusAll
+        }
+        binding.chipGroupStatus.check(statusChipId)
+        suppressStatusChipReload = false
+        if (activeSource == CatalogSource.SHORT_DRAMA) {
+            syncShortDramaGenreChips(scrollToSelected = false)
+        }
+        binding.etSearch.setText(currentSearchQuery)
+        binding.etSearch.setSelection(currentSearchQuery.length)
+        binding.btnClearSearch.visibility = if (currentSearchQuery.isNotEmpty()) View.VISIBLE else View.GONE
+        showTab(currentTabIndex)
     }
 
     override fun onResume() {
@@ -370,31 +522,44 @@ class MainActivity : AppCompatActivity() {
     private fun updateAuthStatusUi() {
         when {
             !isNetworkAvailable() -> {
+                val color = ContextCompat.getColor(this, R.color.accent_amber)
                 binding.tvCatalogAuthStatus.text = "Ngoại tuyến"
-                binding.tvCatalogAuthStatus.setTextColor(
-                    ContextCompat.getColor(this, R.color.accent_amber)
+                binding.tvCatalogAuthStatus.setTextColor(color)
+                ViewCompat.setBackgroundTintList(
+                    binding.viewStatusDot,
+                    ColorStateList.valueOf(color)
                 )
                 binding.tvSessionStatus.text =
                     "Trạng thái: Không có mạng (vẫn nghe Offline bình thường)"
             }
             isFreeSourceActive() -> {
+                val color = ContextCompat.getColor(this, R.color.accent_emerald)
                 binding.tvCatalogAuthStatus.text = sourceDomainFor(activeSource)
-                binding.tvCatalogAuthStatus.setTextColor(
-                    ContextCompat.getColor(this, R.color.accent_emerald)
+                binding.tvCatalogAuthStatus.setTextColor(color)
+                ViewCompat.setBackgroundTintList(
+                    binding.viewStatusDot,
+                    ColorStateList.valueOf(color)
                 )
                 binding.tvSessionStatus.text = "Trạng thái: Đã kết nối & đăng nhập"
             }
             catalogRepo.isAuthenticatedSession -> {
+                val color = ContextCompat.getColor(this, R.color.accent_emerald)
                 binding.tvCatalogAuthStatus.text = "Đã đăng nhập"
-                binding.tvCatalogAuthStatus.setTextColor(
-                    ContextCompat.getColor(this, R.color.accent_emerald)
+                binding.tvCatalogAuthStatus.setTextColor(color)
+                ViewCompat.setBackgroundTintList(
+                    binding.viewStatusDot,
+                    ColorStateList.valueOf(color)
                 )
                 binding.tvSessionStatus.text = "Trạng thái: Đã kết nối & đăng nhập"
             }
             else -> {
+                val textColor = ContextCompat.getColor(this, R.color.text_secondary)
+                val dotColor = ContextCompat.getColor(this, R.color.text_muted)
                 binding.tvCatalogAuthStatus.text = "Đang kết nối..."
-                binding.tvCatalogAuthStatus.setTextColor(
-                    ContextCompat.getColor(this, R.color.text_secondary)
+                binding.tvCatalogAuthStatus.setTextColor(textColor)
+                ViewCompat.setBackgroundTintList(
+                    binding.viewStatusDot,
+                    ColorStateList.valueOf(dotColor)
                 )
                 binding.tvSessionStatus.text = "Trạng thái: Đang kết nối máy chủ..."
             }
@@ -403,6 +568,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupBottomNav() {
         binding.bottomNav.setOnItemSelectedListener { item ->
+            if (suppressBottomNavReload) return@setOnItemSelectedListener true
             when (item.itemId) {
                 R.id.nav_online -> switchCatalogSource(CatalogSource.TRUYEN_REVIEW_HAY)
                 R.id.nav_echop -> switchCatalogSource(lastFreeSource)
@@ -418,13 +584,11 @@ class MainActivity : AppCompatActivity() {
             }
             true
         }
-        showTab(0)
+        showTab(currentTabIndex)
     }
 
-    private fun switchCatalogSource(target: CatalogSource) {
-        val changed = activeSource != target
-        activeSource = target
-        val isFree = isFreeSourceActive()
+    private fun applySourceHeaderAndFilters(target: CatalogSource) {
+        val isFree = target != CatalogSource.TRUYEN_REVIEW_HAY
         if (isFree) {
             lastFreeSource = target
             suppressFreeSourceChipReload = true
@@ -461,8 +625,16 @@ class MainActivity : AppCompatActivity() {
         binding.etSearch.hint = if (isShortDrama) {
             "Tìm phim ngắn hoặc dán link YouTube / TikTok..."
         } else {
-            "Tìm truyện trên tất cả nguồn..."
+            "Tìm truyện, phim, kênh hoặc dán link..."
         }
+    }
+
+    private fun switchCatalogSource(target: CatalogSource) {
+        val changed = activeSource != target
+        activeSource = target
+        val isFree = isFreeSourceActive()
+        val isShortDrama = target == CatalogSource.SHORT_DRAMA
+        applySourceHeaderAndFilters(target)
 
         if (changed) {
             currentGenreSlug = ""
@@ -506,6 +678,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTab(index: Int) {
+        currentTabIndex = index
         binding.catalogContainer.visibility = if (index == 0) View.VISIBLE else View.GONE
         binding.offlineContainer.visibility = if (index == 1) View.VISIBLE else View.GONE
         binding.settingsContainer.visibility = if (index == 2) View.VISIBLE else View.GONE
@@ -550,7 +723,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         )
-        binding.rvCatalog.layoutManager = LinearLayoutManager(this)
+        binding.rvCatalog.layoutManager = GridLayoutManager(this, calculateCatalogSpanCount())
         binding.rvCatalog.adapter = catalogAdapter
 
         remoteChapterAdapter = RemoteChapterAdapter(
@@ -594,9 +767,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.swipeCatalog.setOnRefreshListener { loadCatalogPage(currentPage, forceRefresh = true) }
+        binding.btnThemeToggle.setOnClickListener { toggleTheme(!prefs.darkThemeEnabled) }
+        updateThemeToggleUi()
         binding.btnCatalogTimer.setOnClickListener { showSleepTimerDialog() }
         binding.btnCancelBatch.setOnClickListener { batchDownloadJob?.cancel() }
         binding.btnSearch.setOnClickListener { triggerCatalogSearch() }
+        binding.btnClearSearch.setOnClickListener { clearCatalogSearch() }
+        binding.btnClearSearchBanner.setOnClickListener { clearCatalogSearch() }
+        binding.etSearch.addTextChangedListener { editable ->
+            binding.btnClearSearch.visibility = if (editable.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
         binding.etSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 triggerCatalogSearch()
@@ -753,6 +933,16 @@ class MainActivity : AppCompatActivity() {
         loadCatalogPage(1)
     }
 
+    private fun clearCatalogSearch() {
+        currentSearchQuery = ""
+        lastYouTubeSearchError = null
+        binding.etSearch.setText("")
+        binding.btnClearSearch.visibility = View.GONE
+        binding.layoutSearchBanner.visibility = View.GONE
+        hideKeyboard()
+        loadCatalogPage(1)
+    }
+
     private fun hideKeyboard() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(binding.etSearch.windowToken, 0)
@@ -899,8 +1089,26 @@ class MainActivity : AppCompatActivity() {
         query: String,
         forceRefresh: Boolean
     ): Triple<CatalogPage, Int, Int> {
+        lastYouTubeSearchError = null
         if (isTikTokUrl(query)) {
             return Triple(youTubeRepo.fetchShortDramaCatalog(query, "", 1), 1, 1)
+        }
+        if (isYouTubeUrl(query)) {
+            val ytPage = runCatching {
+                if (activeSource == CatalogSource.SHORT_DRAMA) {
+                    youTubeRepo.fetchShortDramaCatalog(query, "", 1)
+                } else {
+                    youTubeRepo.fetchCatalog(query, "", 1)
+                }
+            }.onFailure { err ->
+                lastYouTubeSearchError = err.message ?: err.javaClass.simpleName
+            }.getOrNull()
+            val okCount = if (ytPage != null) 1 else 0
+            return Triple(
+                ytPage ?: CatalogPage(emptyList(), emptyList(), 1, false),
+                okCount,
+                1
+            )
         }
         val defaultOrder = listOf(
             CatalogSource.YOUTUBE,
@@ -910,11 +1118,20 @@ class MainActivity : AppCompatActivity() {
             CatalogSource.TRUYEN_AUDIO_SBS,
             CatalogSource.AUDIO_STORY
         )
-        val orderedSources = listOf(activeSource) + defaultOrder.filter { it != activeSource }
+        val orderedSources = (listOf(activeSource) + defaultOrder.filter { it != activeSource })
+            .let { list ->
+                if (activeSource == CatalogSource.SHORT_DRAMA) {
+                    list.filter { it != CatalogSource.YOUTUBE }
+                } else {
+                    list
+                }
+            }
 
+        val ytErrorRef = AtomicReference<String?>(null)
         val results = coroutineScope {
             orderedSources.map { source ->
                 async(Dispatchers.IO) {
+                    val isYtSource = source == CatalogSource.YOUTUBE || source == CatalogSource.SHORT_DRAMA
                     val page = withTimeoutOrNull(15_000L) {
                         runCatching {
                             when (source) {
@@ -956,12 +1173,20 @@ class MainActivity : AppCompatActivity() {
                                     page = 1
                                 )
                             }
+                        }.onFailure { err ->
+                            if (isYtSource) {
+                                ytErrorRef.compareAndSet(null, err.message ?: err.javaClass.simpleName)
+                            }
                         }.getOrNull()
+                    }
+                    if (page == null && isYtSource) {
+                        ytErrorRef.compareAndSet(null, "Quá thời gian phản hồi")
                     }
                     source to page
                 }
             }.awaitAll()
         }
+        lastYouTubeSearchError = ytErrorRef.get()
 
         var okSources = 0
         val seenUrls = HashSet<String>()
@@ -1027,10 +1252,12 @@ class MainActivity : AppCompatActivity() {
         binding.catalogEmptyState.visibility = View.GONE
 
         if (currentMarkedFilter != AppPrefs.MARK_NONE) {
+            binding.layoutSearchBanner.visibility = View.GONE
             loadMarkedCatalog(currentMarkedFilter)
             return
         }
         if (currentStatus == "downloaded") {
+            binding.layoutSearchBanner.visibility = View.GONE
             loadDownloadedCatalog()
             return
         }
@@ -1041,6 +1268,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val isGlobalSearch = currentSearchQuery.isNotBlank()
+        if (isGlobalSearch) {
+            binding.layoutSearchBanner.visibility = View.VISIBLE
+            binding.tvSearchBannerTitle.text = "Tìm kiếm: \"$currentSearchQuery\""
+            binding.tvSearchBannerMeta.text = "Đang tìm trên các nguồn..."
+        } else {
+            lastYouTubeSearchError = null
+            binding.layoutSearchBanner.visibility = View.GONE
+        }
         catalogLoadJob = lifecycleScope.launch {
             try {
                 var searchOkSources = 0
@@ -1106,9 +1341,12 @@ class MainActivity : AppCompatActivity() {
                 binding.rvCatalog.scrollToPosition(0)
                 updateAuthStatusUi()
 
+                val ytErr = lastYouTubeSearchError
                 when {
                     catalogPage.stories.isEmpty() -> showCatalogError(
                         when {
+                            isGlobalSearch && !ytErr.isNullOrBlank() ->
+                                "Không tìm thấy \"$currentSearchQuery\" trên $searchTotalSources nguồn. (YouTube: $ytErr)"
                             isGlobalSearch -> "Không tìm thấy \"$currentSearchQuery\" trên $searchTotalSources nguồn."
                             activeSource == CatalogSource.SHORT_DRAMA -> "Không tìm thấy phim ngắn phù hợp thể loại này."
                             else -> "Không tìm thấy truyện phù hợp bộ lọc."
@@ -1119,10 +1357,19 @@ class MainActivity : AppCompatActivity() {
                     else -> binding.catalogEmptyState.visibility = View.GONE
                 }
                 if (isGlobalSearch) {
+                    binding.layoutSearchBanner.visibility = View.VISIBLE
+                    binding.tvSearchBannerTitle.text = "Tìm kiếm: \"$currentSearchQuery\""
+                    val baseMeta = "${visibleStories.size} kết quả • $searchOkSources/$searchTotalSources nguồn"
+                    binding.tvSearchBannerMeta.text = if (!ytErr.isNullOrBlank()) {
+                        "$baseMeta • YouTube lỗi: $ytErr"
+                    } else {
+                        baseMeta
+                    }
                     binding.tvPageInfo.text = "Tìm $searchOkSources/$searchTotalSources nguồn • ${visibleStories.size} kết quả"
                     binding.btnPrevPage.isEnabled = false
                     binding.btnNextPage.isEnabled = false
                 } else {
+                    binding.layoutSearchBanner.visibility = View.GONE
                     updatePaginationBar()
                 }
                 binding.catalogLoading.visibility = View.GONE
@@ -1451,7 +1698,10 @@ class MainActivity : AppCompatActivity() {
             binding.btnPlayNowStory.visibility = View.GONE
             binding.btnDownloadAllStory.visibility = View.VISIBLE
             binding.btnDownloadAllStory.isEnabled = false
-            binding.btnDownloadAllStory.text = if (savedProgress != null) "Xem tiếp" else "Xem ngay"
+            binding.btnDownloadAllStory.text = if (savedProgress != null) "▶ Xem tiếp" else "▶ Xem ngay"
+            binding.btnDownloadAllStory.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_crimson))
+            binding.btnDownloadAllStory.setTextColor(ContextCompat.getColor(this, R.color.on_accent))
             binding.storySelectToolsRow.visibility = View.GONE
             binding.btnSelectRange.visibility = View.GONE
             binding.btnToggleSelectAll.visibility = View.GONE
@@ -1463,6 +1713,9 @@ class MainActivity : AppCompatActivity() {
             binding.btnDownloadAllStory.visibility = View.VISIBLE
             binding.btnDownloadAllStory.isEnabled = false
             binding.btnDownloadAllStory.text = "Tải trọn bộ"
+            binding.btnDownloadAllStory.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(this, R.color.accent_crimson_soft))
+            binding.btnDownloadAllStory.setTextColor(ContextCompat.getColor(this, R.color.accent_crimson))
             binding.storySelectToolsRow.visibility = View.GONE
             binding.btnSelectRange.visibility = View.GONE
             binding.btnToggleSelectAll.visibility = View.GONE
@@ -1471,11 +1724,11 @@ class MainActivity : AppCompatActivity() {
         if (story.coverUrl != null) {
             binding.ivRemoteCover.load(story.coverUrl) {
                 crossfade(true)
-                placeholder(R.drawable.ic_book_audio)
-                error(R.drawable.ic_book_audio)
+                placeholder(R.drawable.bg_poster_placeholder)
+                error(R.drawable.bg_poster_placeholder)
             }
         } else {
-            binding.ivRemoteCover.setImageResource(R.drawable.ic_book_audio)
+            binding.ivRemoteCover.setImageResource(R.drawable.bg_poster_placeholder)
         }
 
         remoteChapterAdapter.submitChapters(
@@ -1577,8 +1830,8 @@ class MainActivity : AppCompatActivity() {
                 detail.coverUrl?.let { cover ->
                     binding.ivRemoteCover.load(cover) {
                         crossfade(true)
-                        placeholder(R.drawable.ic_book_audio)
-                        error(R.drawable.ic_book_audio)
+                        placeholder(R.drawable.bg_poster_placeholder)
+                        error(R.drawable.bg_poster_placeholder)
                     }
                 }
 
@@ -1589,7 +1842,10 @@ class MainActivity : AppCompatActivity() {
                     binding.btnPlayNowStory.visibility = View.GONE
                     binding.btnDownloadAllStory.visibility = if (detail.chapters.isNotEmpty()) View.VISIBLE else View.GONE
                     binding.btnDownloadAllStory.isEnabled = detail.chapters.isNotEmpty()
-                    binding.btnDownloadAllStory.text = if (savedProgress != null) "Xem tiếp" else "Xem ngay"
+                    binding.btnDownloadAllStory.text = if (savedProgress != null) "▶ Xem tiếp" else "▶ Xem ngay"
+                    binding.btnDownloadAllStory.backgroundTintList =
+                        ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.accent_crimson))
+                    binding.btnDownloadAllStory.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.on_accent))
                     binding.storySelectToolsRow.visibility = View.GONE
                     binding.btnSelectRange.visibility = View.GONE
                     binding.btnToggleSelectAll.visibility = View.GONE
@@ -1623,6 +1879,9 @@ class MainActivity : AppCompatActivity() {
                     binding.btnDownloadAllStory.visibility = if (hasChapters) View.VISIBLE else View.GONE
                     binding.btnDownloadAllStory.isEnabled = hasChapters
                     binding.btnDownloadAllStory.text = if (detail.chapters.size <= 1) "Tải về" else "Tải trọn bộ"
+                    binding.btnDownloadAllStory.backgroundTintList =
+                        ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.accent_crimson_soft))
+                    binding.btnDownloadAllStory.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_crimson))
                     val multiEp = detail.chapters.size > 1
                     binding.storySelectToolsRow.visibility = if (multiEp) View.VISIBLE else View.GONE
                     binding.btnSelectRange.visibility = View.VISIBLE
@@ -3085,7 +3344,12 @@ class MainActivity : AppCompatActivity() {
         val currentSpeed = prefs.playbackSpeed
         pb.chipGroupSpeed.removeAllViews()
         for (spd in speeds) {
-            val chip = Chip(this).apply {
+            val chip = (layoutInflater.inflate(
+                R.layout.item_filter_chip,
+                pb.chipGroupSpeed,
+                false
+            ) as Chip).apply {
+                id = View.generateViewId()
                 text = "${spd}x"
                 isCheckable = true
                 isChecked = kotlin.math.abs(currentSpeed - spd) < 0.02f
@@ -3307,6 +3571,11 @@ class MainActivity : AppCompatActivity() {
         val ver = BuildConfig.VERSION_NAME.substringBefore('-')
         binding.tvSettingsUpdateStatus.text = "Phiên bản hiện tại: v$ver"
         binding.tvVersionInfo.text = "Truyện Audio v$ver • github.com/${BuildConfig.GITHUB_REPO}"
+        updateThemeSettingsUi()
+        binding.switchDarkTheme.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressThemeSwitch) return@setOnCheckedChangeListener
+            toggleTheme(isChecked)
+        }
         updatePlaybackModeSettingUi()
         binding.switchAutoDownload.setOnCheckedChangeListener { _, isChecked ->
             prefs.autoDownloadWhenListening = isChecked
@@ -3376,5 +3645,16 @@ class MainActivity : AppCompatActivity() {
             row.addView(removeBtn)
             binding.layoutSafFolders.addView(row)
         }
+    }
+
+    companion object {
+        private const val STATE_ACTIVE_SOURCE = "state_active_source"
+        private const val STATE_LAST_FREE_SOURCE = "state_last_free_source"
+        private const val STATE_CURRENT_TAB = "state_current_tab"
+        private const val STATE_SEARCH_QUERY = "state_search_query"
+        private const val STATE_GENRE_SLUG = "state_genre_slug"
+        private const val STATE_GENRE_LABEL = "state_genre_label"
+        private const val STATE_STATUS = "state_status"
+        private const val STATE_SORT = "state_sort"
     }
 }

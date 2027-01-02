@@ -78,16 +78,16 @@ class StoryAdapter(
                 b.ivStoryCover.imageTintList = null
                 b.ivStoryCover.load(story.coverUri) {
                     crossfade(true)
-                    placeholder(R.drawable.ic_book_audio)
-                    error(R.drawable.ic_book_audio)
+                    placeholder(R.drawable.bg_poster_placeholder)
+                    error(R.drawable.bg_poster_placeholder)
                 }
             } else {
-                val pad = (10 * b.root.resources.displayMetrics.density).toInt()
+                val pad = (12 * b.root.resources.displayMetrics.density).toInt()
                 b.ivStoryCover.setPadding(pad, pad, pad, pad)
                 b.ivStoryCover.setImageResource(R.drawable.ic_book_audio)
                 b.ivStoryCover.imageTintList = ContextCompat.getColorStateList(
                     b.root.context,
-                    R.color.accent_purple_light
+                    R.color.accent_crimson_light
                 )
             }
 
@@ -156,13 +156,26 @@ class ChapterAdapter(
 
     inner class VH(private val b: ItemChapterBinding) : RecyclerView.ViewHolder(b.root) {
         fun bind(index: Int, chapter: AudioChapter) {
+            val ctx = b.root.context
             val isCurrent = chapter.id == playingChapterId
+            b.chapterItemCard.setBackgroundResource(
+                if (isCurrent) R.drawable.bg_card_active else R.drawable.bg_card
+            )
             b.tvChapterIndex.text = (index + 1).toString()
+            b.tvChapterIndex.setBackgroundResource(
+                if (isCurrent) R.drawable.bg_crimson_pill else R.drawable.bg_surface_alt_rounded
+            )
+            b.tvChapterIndex.setTextColor(
+                ContextCompat.getColor(
+                    ctx,
+                    if (isCurrent) R.color.on_accent else R.color.text_secondary
+                )
+            )
             b.tvChapterTitle.text = chapter.title
             b.tvChapterTitle.setTextColor(
                 ContextCompat.getColor(
-                    b.root.context,
-                    if (isCurrent) R.color.accent_purple_light else R.color.text_primary
+                    ctx,
+                    if (isCurrent) R.color.accent_crimson_light else R.color.text_primary
                 )
             )
 

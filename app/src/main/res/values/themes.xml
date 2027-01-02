@@ -1,14 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TruyenAudio" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.TruyenAudio" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:colorBackground">@color/bg_primary</item>
-        <item name="android:statusBarColor">@color/bg_primary</item>
+        <item name="android:statusBarColor">@color/bg_surface</item>
         <item name="android:navigationBarColor">@color/bg_surface</item>
-        <item name="colorPrimary">@color/accent_purple</item>
-        <item name="colorPrimaryVariant">@color/accent_purple_light</item>
-        <item name="colorSecondary">@color/accent_purple_light</item>
+        <item name="colorPrimary">@color/accent_crimson</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+        <item name="colorPrimaryVariant">@color/accent_crimson_light</item>
+        <item name="colorSecondary">@color/accent_crimson_light</item>
+        <item name="colorOnSecondary">@color/on_accent</item>
+        <item name="colorSecondaryContainer">@color/accent_crimson_soft</item>
+        <item name="colorOnSecondaryContainer">@color/accent_crimson</item>
         <item name="colorSurface">@color/bg_surface</item>
-        <item name="colorOnPrimary">@color/text_primary</item>
+        <item name="colorSurfaceVariant">@color/bg_surface_alt</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="colorOutline">@color/stroke_subtle</item>
+    </style>
+
+    <style name="Theme.TruyenAudio.VideoPlayer" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:colorBackground">#000000</item>
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="colorPrimary">@color/accent_crimson</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+    </style>
+
+    <style name="Widget.TruyenAudio.Chip.Pill" parent="Widget.Material3.Chip.Filter">
+        <item name="chipCornerRadius">20dp</item>
+        <item name="chipBackgroundColor">@color/selector_chip_bg</item>
+        <item name="chipStrokeColor">@color/selector_chip_stroke</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="android:textColor">@color/selector_chip_text</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipMinHeight">34dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="ensureMinTouchTargetSize">false</item>
+    </style>
+
+    <style name="Widget.TruyenAudio.Chip.ActionPill" parent="Widget.Material3.Chip.Assist">
+        <item name="chipCornerRadius">20dp</item>
+        <item name="chipBackgroundColor">@color/chip_bg_unselected</item>
+        <item name="chipStrokeColor">@color/chip_stroke_unselected</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="android:textColor">@color/chip_text_unselected</item>
+        <item name="chipMinHeight">34dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="ensureMinTouchTargetSize">false</item>
     </style>
 </resources>

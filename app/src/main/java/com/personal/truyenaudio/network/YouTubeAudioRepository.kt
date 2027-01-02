@@ -7,22 +7,27 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.ListExtractor
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ExtractionException
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.schabi.newpipe.extractor.search.SearchExtractor
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import okhttp3.OkHttpClient as RawOkHttpClient
 import okhttp3.Request as RawRequest
+import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -91,22 +96,11 @@ class YouTubeAudioRepository {
         }
 
         val safePage = page.coerceAtLeast(1)
-        val extractor = ServiceList.YouTube.getSearchExtractor(searchQuery)
-        var infoPage = if (safePage == 1) {
-            extractor.fetchPage()
-            extractor.initialPage
-        } else {
-            val prevNext = nextPageCache[searchQuery]
-            if (prevNext != null) {
-                extractor.getPage(prevNext)
-            } else {
-                extractor.fetchPage()
-                extractor.initialPage
-            }
-        }
-
         var effectiveQuery = searchQuery
-        var stories = if (trimmedQuery.isNotBlank()) {
+        var infoPage = fetchSearchItemsPage(searchQuery, safePage)
+        var stories = if (infoPage == null) {
+            emptyList()
+        } else if (trimmedQuery.isNotBlank()) {
             mapSearchItemsDirect(infoPage.items, minDurationSec = 30L, labelPrefix = "YouTube")
         } else {
             groupSearchItems(infoPage.items, minDurationSec = 60L, labelPrefix = "YouTube")
@@ -120,14 +114,15 @@ class YouTubeAudioRepository {
             !trimmedQuery.contains("truyen", ignoreCase = true)
         ) {
             val fallbackQuery = "$trimmedQuery truyện audio"
-            val fallbackExtractor = ServiceList.YouTube.getSearchExtractor(fallbackQuery)
-            fallbackExtractor.fetchPage()
-            infoPage = fallbackExtractor.initialPage
-            effectiveQuery = fallbackQuery
-            stories = mapSearchItemsDirect(infoPage.items, minDurationSec = 30L, labelPrefix = "YouTube")
+            val fallbackPage = fetchSearchItemsPage(fallbackQuery, 1)
+            if (fallbackPage != null) {
+                infoPage = fallbackPage
+                effectiveQuery = fallbackQuery
+                stories = mapSearchItemsDirect(fallbackPage.items, minDurationSec = 30L, labelPrefix = "YouTube")
+            }
         }
 
-        val next = infoPage.nextPage
+        val next = infoPage?.nextPage
         if (next != null && Page.isValid(next)) {
             nextPageCache[effectiveQuery] = next
         } else {
@@ -138,7 +133,7 @@ class YouTubeAudioRepository {
             stories = stories,
             genres = DEFAULT_GENRES,
             currentPage = safePage,
-            hasNextPage = infoPage.hasNextPage()
+            hasNextPage = infoPage?.hasNextPage() == true
         )
     }
 
@@ -198,27 +193,16 @@ class YouTubeAudioRepository {
         }
 
         val safePage = page.coerceAtLeast(1)
-        val extractor = ServiceList.YouTube.getSearchExtractor(searchQuery)
-        var infoPage = if (safePage == 1) {
-            extractor.fetchPage()
-            extractor.initialPage
-        } else {
-            val prevNext = nextPageCache[searchQuery]
-            if (prevNext != null) {
-                extractor.getPage(prevNext)
-            } else {
-                extractor.fetchPage()
-                extractor.initialPage
-            }
-        }
-
         val labelPrefix = if (selectedCategory != null) {
             "Phim ngắn • ${selectedCategory.name}"
         } else {
             "Phim ngắn"
         }
         var effectiveQuery = searchQuery
-        var stories = if (trimmedQuery.isNotBlank()) {
+        var infoPage = fetchSearchItemsPage(searchQuery, safePage)
+        var stories = if (infoPage == null) {
+            emptyList()
+        } else if (trimmedQuery.isNotBlank()) {
             mapSearchItemsDirect(infoPage.items, minDurationSec = 20L, labelPrefix = "Phim ngắn")
         } else {
             groupSearchItems(infoPage.items, minDurationSec = 30L, labelPrefix = labelPrefix)
@@ -231,14 +215,15 @@ class YouTubeAudioRepository {
             !trimmedQuery.contains("drama", ignoreCase = true)
         ) {
             val fallbackQuery = "$trimmedQuery phim ngắn"
-            val fallbackExtractor = ServiceList.YouTube.getSearchExtractor(fallbackQuery)
-            fallbackExtractor.fetchPage()
-            infoPage = fallbackExtractor.initialPage
-            effectiveQuery = fallbackQuery
-            stories = mapSearchItemsDirect(infoPage.items, minDurationSec = 20L, labelPrefix = "Phim ngắn")
+            val fallbackPage = fetchSearchItemsPage(fallbackQuery, 1)
+            if (fallbackPage != null) {
+                infoPage = fallbackPage
+                effectiveQuery = fallbackQuery
+                stories = mapSearchItemsDirect(fallbackPage.items, minDurationSec = 20L, labelPrefix = "Phim ngắn")
+            }
         }
 
-        val next = infoPage.nextPage
+        val next = infoPage?.nextPage
         if (next != null && Page.isValid(next)) {
             nextPageCache[effectiveQuery] = next
         } else {
@@ -249,8 +234,45 @@ class YouTubeAudioRepository {
             stories = stories,
             genres = SHORT_DRAMA_GENRES,
             currentPage = safePage,
-            hasNextPage = infoPage.hasNextPage()
+            hasNextPage = infoPage?.hasNextPage() == true
         )
+    }
+
+    private fun fetchSearchItemsPage(
+        searchQuery: String,
+        safePage: Int
+    ): ListExtractor.InfoItemsPage<InfoItem>? {
+        val maxAttempts = if (safePage == 1) 2 else 1
+        var lastError: Throwable? = null
+        for (attempt in 1..maxAttempts) {
+            try {
+                val extractor = ServiceList.YouTube.getSearchExtractor(searchQuery)
+                return if (safePage == 1) {
+                    extractor.fetchPage()
+                    extractor.initialPage
+                } else {
+                    val prevNext = nextPageCache[searchQuery]
+                    if (prevNext != null) {
+                        extractor.getPage(prevNext)
+                    } else {
+                        extractor.fetchPage()
+                        extractor.initialPage
+                    }
+                }
+            } catch (_: SearchExtractor.NothingFoundException) {
+                return null
+            } catch (e: ReCaptchaException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                if (attempt < maxAttempts && (e is ExtractionException || e is IOException)) {
+                    runCatching { YoutubeParsingHelper.resetClientVersion() }
+                } else {
+                    throw e
+                }
+            }
+        }
+        throw lastError ?: ExtractionException("Không thể tìm kiếm YouTube")
     }
 
     suspend fun resolveTikTokUrl(rawUrl: String): String = withContext(Dispatchers.IO) {
@@ -723,7 +745,7 @@ class YouTubeAudioRepository {
                 if (!initialized) {
                     NewPipe.init(
                         OkHttpNewPipeDownloader(),
-                        Localization("vi", "VN"),
+                        Localization.DEFAULT,
                         ContentCountry("VN")
                     )
                     initialized = true

@@ -1,149 +1,176 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:orientation="vertical"
-    android:background="@color/bg_surface"
-    android:padding="20dp"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_surface_alt_rounded" />
+
     <LinearLayout
-        android:gravity="top"
-        android:orientation="horizontal"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:gravity="top"
+        android:orientation="horizontal">
+
         <TextView
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="@color/accent_purple_light"
             android:id="@+id/tvPlayerStory"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"/>
+            android:layout_weight="1"
+            android:textColor="@color/accent_crimson_light"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
         <ImageButton
             android:id="@+id/btnClosePlayer"
-            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:src="@drawable/ic_expand_more"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Thu gọn"
-            app:tint="@color/text_secondary"/>
+            android:src="@drawable/ic_expand_more"
+            app:tint="@color/text_secondary" />
     </LinearLayout>
+
     <TextView
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:textColor="@color/text_primary"
         android:id="@+id/tvPlayerChapter"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"/>
+        android:layout_marginTop="8dp"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
     <SeekBar
         android:id="@+id/seekPlayer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="18dp"
-        android:progressTint="@color/accent_purple_light"
-        android:thumbTint="@color/accent_purple_light"/>
+        android:progressBackgroundTint="@color/stroke_subtle"
+        android:progressTint="@color/accent_crimson"
+        android:thumbTint="@color/accent_crimson" />
+
     <LinearLayout
-        android:orientation="horizontal"
-        android:paddingLeft="6dp"
-        android:paddingRight="6dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:orientation="horizontal"
         android:paddingHorizontal="6dp">
+
         <TextView
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
             android:id="@+id/tvPlayerElapsed"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="00:00"/>
+            android:text="00:00"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
         <View
             android:layout_width="0dp"
             android:layout_height="1dp"
-            android:layout_weight="1"/>
+            android:layout_weight="1" />
+
         <TextView
-            android:textSize="12sp"
-            android:textColor="@color/text_secondary"
             android:id="@+id/tvPlayerDuration"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="00:00"/>
+            android:text="00:00"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
+
     <LinearLayout
-        android:gravity="center"
-        android:orientation="horizontal"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp">
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
         <ImageButton
             android:id="@+id/btnPlayerPrev"
-            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_width="46dp"
             android:layout_height="46dp"
-            android:src="@drawable/ic_prev"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Tập trước"
-            app:tint="@color/text_primary"/>
+            android:src="@drawable/ic_prev"
+            app:tint="@color/text_primary" />
+
         <ImageButton
             android:id="@+id/btnPlayerReplay15"
-            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_width="46dp"
             android:layout_height="46dp"
-            android:src="@drawable/ic_replay_15"
-            android:contentDescription="Lùi 15 giây"
             android:layout_marginStart="8dp"
-            app:tint="@color/text_secondary"/>
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Lùi 15 giây"
+            android:src="@drawable/ic_replay_15"
+            app:tint="@color/text_secondary" />
+
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/btnPlayerPlayPause"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="16dp"
-            android:layout_marginRight="16dp"
-            android:src="@drawable/ic_play"
-            android:contentDescription="Phát/Tạm dừng"
             android:layout_marginHorizontal="16dp"
-            app:backgroundTint="@color/accent_purple"
-            app:tint="@color/text_primary"/>
+            android:contentDescription="Phát/Tạm dừng"
+            android:src="@drawable/ic_play"
+            app:backgroundTint="@color/accent_crimson"
+            app:elevation="0dp"
+            app:tint="@color/on_accent" />
+
         <ImageButton
             android:id="@+id/btnPlayerForward15"
-            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_width="46dp"
             android:layout_height="46dp"
-            android:src="@drawable/ic_forward_15"
-            android:contentDescription="Tới 15 giây"
             android:layout_marginEnd="8dp"
-            app:tint="@color/text_secondary"/>
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Tới 15 giây"
+            android:src="@drawable/ic_forward_15"
+            app:tint="@color/text_secondary" />
+
         <ImageButton
             android:id="@+id/btnPlayerNext"
-            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_width="46dp"
             android:layout_height="46dp"
-            android:src="@drawable/ic_next"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Tập sau"
-            app:tint="@color/text_primary"/>
+            android:src="@drawable/ic_next"
+            app:tint="@color/text_primary" />
     </LinearLayout>
+
     <TextView
-        android:textSize="12sp"
-        android:textColor="@color/text_secondary"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
-        android:text="Tốc độ phát"/>
+        android:text="Tốc độ phát"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
     <HorizontalScrollView
-        android:scrollbars="none"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp">
+        android:layout_marginTop="8dp"
+        android:scrollbars="none">
+
         <com.google.android.material.chip.ChipGroup
             android:id="@+id/chipGroupSpeed"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:singleSelection="true"/>
+            app:singleSelection="true" />
     </HorizontalScrollView>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnPlayerTimer"
+        style="@style/Widget.Material3.Button.TonalButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
         android:text="Hẹn giờ tắt: Đang tắt"
-        app:icon="@drawable/ic_timer"
-        style="@style/Widget.Material3.Button.TonalButton"/>
+        app:cornerRadius="20dp"
+        app:icon="@drawable/ic_timer" />
 </LinearLayout>

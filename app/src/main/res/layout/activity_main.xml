@@ -1,867 +1,1197 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:orientation="vertical"
-    android:background="@color/bg_primary"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary"
+    android:orientation="vertical">
+
     <LinearLayout
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:id="@+id/batchDownloadBar"
-        android:background="@color/bg_surface_alt"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="8dp"
-        android:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/bg_surface_alt"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingHorizontal="12dp"
-        android:paddingVertical="8dp">
+        android:paddingVertical="8dp"
+        android:visibility="gone">
+
         <LinearLayout
-            android:orientation="vertical"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            android:orientation="vertical">
+
             <TextView
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:ellipsize="end"
                 android:id="@+id/tvBatchStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="Đang tải truyện..."
-                android:maxLines="1"/>
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <ProgressBar
                 android:id="@+id/progressBatch"
+                style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
                 android:layout_height="4dp"
                 android:layout_marginTop="4dp"
                 android:max="100"
-                android:progressTint="@color/accent_purple_light"
-                style="?android:attr/progressBarStyleHorizontal"/>
+                android:progressBackgroundTint="@color/stroke_subtle"
+                android:progressTint="@color/accent_crimson" />
         </LinearLayout>
+
         <com.google.android.material.button.MaterialButton
-            android:textColor="@color/accent_red"
             android:id="@+id/btnCancelBatch"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
+            style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:minWidth="0dp"
-            android:text="Dừng"
             android:paddingHorizontal="12dp"
-            style="@style/Widget.Material3.Button.TextButton"/>
+            android:text="Dừng"
+            android:textColor="@color/accent_red" />
     </LinearLayout>
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
+
+        <!-- TAB 0: CATALOG & DETAIL -->
         <FrameLayout
             android:id="@+id/catalogContainer"
-            android:visibility="visible"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:visibility="visible">
+
             <LinearLayout
-                android:orientation="vertical"
                 android:id="@+id/catalogListView"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <!-- Header Row 1: Brand + Status Pill + Theme Toggle + Timer -->
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:background="@color/bg_surface"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:background="@color/bg_surface"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:paddingHorizontal="14dp">
-                    <TextView
-                        android:id="@+id/tvCatalogHeader"
-                        android:textSize="19sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
+                    android:paddingHorizontal="12dp">
+
+                    <FrameLayout
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_brand_avatar">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_book_audio"
+                            app:tint="@color/on_accent" />
+                    </FrameLayout>
+
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="Kho truyện"
-                        android:layout_weight="1"/>
-                    <TextView
-                        android:textSize="11sp"
-                        android:textColor="@color/accent_emerald"
-                        android:id="@+id/tvCatalogAuthStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Đang kết nối..."
-                        android:layout_marginEnd="8dp"/>
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvCatalogHeader"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:letterSpacing="0.02"
+                            android:maxLines="1"
+                            android:text="KHO TRUYỆN"
+                            android:textAllCaps="true"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/bg_status_pill"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp">
+
+                            <View
+                                android:id="@+id/viewStatusDot"
+                                android:layout_width="7dp"
+                                android:layout_height="7dp"
+                                android:background="@drawable/bg_status_dot" />
+
+                            <TextView
+                                android:id="@+id/tvCatalogAuthStatus"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="5dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:maxWidth="108dp"
+                                android:text="Đang kết nối"
+                                android:textColor="@color/accent_emerald"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
                     <ImageButton
-                        android:id="@+id/btnCatalogTimer"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:id="@+id/btnThemeToggle"
                         android:layout_width="36dp"
                         android:layout_height="36dp"
-                        android:src="@drawable/ic_timer"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Đổi giao diện Sáng / Tối"
+                        android:src="@drawable/ic_light_mode"
+                        app:tint="@color/text_secondary" />
+
+                    <ImageButton
+                        android:id="@+id/btnCatalogTimer"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Hẹn giờ tắt"
-                        app:tint="@color/text_secondary"/>
+                        android:src="@drawable/ic_timer"
+                        app:tint="@color/text_secondary" />
                 </LinearLayout>
+
+                <!-- Header Row 2: Free Sources Pills -->
                 <HorizontalScrollView
                     android:id="@+id/freeSourceBar"
-                    android:background="@color/bg_surface"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:paddingBottom="8dp"
-                    android:scrollbars="none"
-                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="12dp">
+                    android:background="@color/bg_surface"
+                    android:paddingHorizontal="12dp"
+                    android:paddingBottom="8dp"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/chipGroupFreeSource"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        app:chipSpacingHorizontal="6dp"
                         app:selectionRequired="true"
                         app:singleSelection="true">
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSourceEchop"
+                            style="@style/Widget.TruyenAudio.Chip.Pill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:checked="true"
-                            android:text="Ếch Ộp"
-                            style="@style/Widget.Material3.Chip.Filter"/>
+                            android:text="Ếch Ộp" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSourceTruyenAudioOrg"
+                            style="@style/Widget.TruyenAudio.Chip.Pill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="TruyenAudio.org"
-                            style="@style/Widget.Material3.Chip.Filter"/>
+                            android:text="TruyenAudio.org" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSourceTruyenAudioSbs"
+                            style="@style/Widget.TruyenAudio.Chip.Pill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="TruyenAudio.sbs"
-                            style="@style/Widget.Material3.Chip.Filter"/>
+                            android:text="TruyenAudio.sbs" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSourceAudioStory"
+                            style="@style/Widget.TruyenAudio.Chip.Pill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="AudioStory"
-                            style="@style/Widget.Material3.Chip.Filter"/>
+                            android:text="AudioStory" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSourceYouTube"
+                            style="@style/Widget.TruyenAudio.Chip.Pill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="YouTube Audio"
-                            style="@style/Widget.Material3.Chip.Filter"/>
+                            android:text="YouTube Audio" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSourceShortDrama"
+                            style="@style/Widget.TruyenAudio.Chip.Pill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Phim ngắn"
-                            style="@style/Widget.Material3.Chip.Filter"/>
+                            android:text="Phim ngắn" />
                     </com.google.android.material.chip.ChipGroup>
                 </HorizontalScrollView>
+
+                <!-- Header Row 3: Rounded Pill Search Bar -->
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/bg_surface"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:background="@color/bg_surface"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:paddingBottom="8dp"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="12dp">
-                    <EditText
-                        android:textSize="14sp"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_muted"
-                        android:id="@+id/etSearch"
-                        android:background="@drawable/bg_card"
-                        android:paddingLeft="14dp"
-                        android:paddingRight="14dp"
+                    android:paddingHorizontal="12dp"
+                    android:paddingBottom="8dp">
+
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="42dp"
-                        android:hint="Tìm truyện trên tất cả nguồn..."
-                        android:maxLines="1"
                         android:layout_weight="1"
-                        android:inputType="text"
-                        android:imeOptions="actionSearch"
-                        android:paddingHorizontal="14dp"/>
-                    <ImageButton
-                        android:id="@+id/btnSearch"
-                        android:background="@drawable/bg_card"
-                        android:layout_width="42dp"
-                        android:layout_height="42dp"
-                        android:src="@drawable/ic_search"
-                        android:contentDescription="Tìm kiếm"
-                        android:layout_marginStart="6dp"
-                        app:tint="@color/accent_purple_light"/>
-                </LinearLayout>
-                <HorizontalScrollView
-                    android:id="@+id/filterScrollBar"
-                    android:background="@color/bg_surface"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:paddingBottom="10dp"
-                    android:scrollbars="none"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="12dp">
-                    <LinearLayout
+                        android:background="@drawable/bg_search_pill"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
+                        android:paddingHorizontal="12dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_search"
+                            app:tint="@color/text_muted" />
+
+                        <EditText
+                            android:id="@+id/etSearch"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:hint="Tìm truyện, phim, kênh hoặc dán link..."
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:textColor="@color/text_primary"
+                            android:textColorHint="@color/text_muted"
+                            android:textSize="13sp" />
+
+                        <ImageButton
+                            android:id="@+id/btnClearSearch"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="Xóa tìm kiếm"
+                            android:padding="4dp"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_close"
+                            android:visibility="gone"
+                            app:tint="@color/text_muted" />
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/btnSearch"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_crimson_pill"
+                        android:contentDescription="Tìm kiếm"
+                        android:src="@drawable/ic_search"
+                        app:tint="@color/on_accent" />
+                </LinearLayout>
+
+                <!-- Header Row 4: Horizontal Filter Pills -->
+                <HorizontalScrollView
+                    android:id="@+id/filterScrollBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/bg_surface"
+                    android:paddingHorizontal="12dp"
+                    android:paddingBottom="10dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content">
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
                         <com.google.android.material.chip.ChipGroup
                             android:id="@+id/chipGroupStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            app:chipSpacingHorizontal="6dp"
                             app:selectionRequired="true"
                             app:singleSelection="true">
+
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipStatusAll"
+                                style="@style/Widget.TruyenAudio.Chip.Pill"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:checked="true"
-                                android:text="Tất cả"
-                                style="@style/Widget.Material3.Chip.Filter"/>
+                                android:text="Tất cả" />
+
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipStatusFull"
+                                style="@style/Widget.TruyenAudio.Chip.Pill"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Truyện Full"
-                                style="@style/Widget.Material3.Chip.Filter"/>
+                                android:text="Truyện Full" />
+
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipStatusOngoing"
+                                style="@style/Widget.TruyenAudio.Chip.Pill"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Đang ra"
-                                style="@style/Widget.Material3.Chip.Filter"/>
+                                android:text="Đang ra" />
+
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipStatusDownloaded"
+                                style="@style/Widget.TruyenAudio.Chip.Pill"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Đã tải"
-                                style="@style/Widget.Material3.Chip.Filter"/>
+                                android:text="Đã tải" />
                         </com.google.android.material.chip.ChipGroup>
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipGenre"
+                            style="@style/Widget.TruyenAudio.Chip.ActionPill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Thể loại: Tất cả ▾"
                             android:layout_marginStart="8dp"
-                            style="@style/Widget.Material3.Chip.Assist"/>
+                            android:text="Thể loại: Tất cả ▾" />
+
                         <com.google.android.material.chip.ChipGroup
                             android:id="@+id/chipGroupShortDramaGenre"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="8dp"
                             android:visibility="gone"
+                            app:chipSpacingHorizontal="6dp"
                             app:selectionRequired="true"
                             app:singleSelection="true" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSort"
+                            style="@style/Widget.TruyenAudio.Chip.ActionPill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Mới cập nhật ▾"
                             android:layout_marginStart="8dp"
-                            style="@style/Widget.Material3.Chip.Assist"/>
+                            android:text="Mới cập nhật ▾" />
+
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipMarkedFilter"
+                            style="@style/Widget.TruyenAudio.Chip.ActionPill"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Mục khác ▾"
                             android:layout_marginStart="8dp"
-                            style="@style/Widget.Material3.Chip.Assist"/>
+                            android:text="Mục khác ▾" />
                     </LinearLayout>
                 </HorizontalScrollView>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/stroke_subtle" />
+
+                <!-- Search Results Banner -->
+                <LinearLayout
+                    android:id="@+id/layoutSearchBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/bg_surface"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="9dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvSearchBannerTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Tìm kiếm"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSearchBannerMeta"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="1dp"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClearSearchBanner"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginStart="8dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="← Quay lại"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp"
+                        app:cornerRadius="17dp"
+                        app:strokeColor="@color/stroke_subtle" />
+                </LinearLayout>
+
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1">
+
                     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
                         android:id="@+id/swipeCatalog"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent">
+
                         <androidx.recyclerview.widget.RecyclerView
                             android:id="@+id/rvCatalog"
-                            android:padding="12dp"
-                            android:clipToPadding="false"
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent"/>
+                            android:layout_height="match_parent"
+                            android:clipToPadding="false"
+                            android:padding="7dp" />
                     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
                     <ProgressBar
-                        android:layout_gravity="center"
                         android:id="@+id/catalogLoading"
-                        android:visibility="gone"
                         android:layout_width="40dp"
-                        android:layout_height="40dp"/>
+                        android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:indeterminateTint="@color/accent_crimson"
+                        android:visibility="gone" />
+
                     <LinearLayout
+                        android:id="@+id/catalogEmptyState"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
                         android:gravity="center"
                         android:orientation="vertical"
-                        android:id="@+id/catalogEmptyState"
                         android:padding="24dp"
-                        android:visibility="gone"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent">
+                        android:visibility="gone">
+
                         <TextView
-                            android:textSize="14sp"
-                            android:textColor="@color/text_secondary"
-                            android:gravity="center"
                             android:id="@+id/tvCatalogEmptyMsg"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Không thể tải danh sách truyện"/>
+                            android:gravity="center"
+                            android:text="Không thể tải danh sách truyện"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="14sp" />
+
                         <LinearLayout
-                            android:orientation="horizontal"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp">
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal">
+
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCatalogRetry"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Thử lại"
                                 android:layout_marginEnd="10dp"
-                                style="@style/Widget.Material3.Button.OutlinedButton"/>
+                                android:text="Thử lại"
+                                app:cornerRadius="20dp"
+                                app:strokeColor="@color/accent_crimson" />
+
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnCatalogGoOffline"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Mở Nghe &amp; Xem"/>
+                                android:text="Mở Nghe &amp; Xem"
+                                android:textColor="@color/on_accent"
+                                app:cornerRadius="20dp" />
                         </LinearLayout>
                     </LinearLayout>
                 </FrameLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/stroke_subtle" />
+
                 <LinearLayout
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
                     android:id="@+id/catalogPaginationBar"
-                    android:background="@color/bg_surface"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
+                    android:background="@color/bg_surface"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
                     android:paddingHorizontal="12dp">
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnPrevPage"
+                        style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="‹ Trang trước"
-                        style="@style/Widget.Material3.Button.TextButton"/>
+                        android:textColor="@color/accent_crimson_light" />
+
                     <TextView
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_secondary"
-                        android:gravity="center"
                         android:id="@+id/tvPageInfo"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="center"
                         android:text="Trang 1"
-                        android:layout_weight="1"/>
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnNextPage"
+                        style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Trang sau ›"
-                        style="@style/Widget.Material3.Button.TextButton"/>
+                        android:textColor="@color/accent_crimson_light" />
                 </LinearLayout>
             </LinearLayout>
+
+            <!-- STORY / DRAMA DETAIL VIEW -->
             <LinearLayout
-                android:orientation="vertical"
                 android:id="@+id/storyDetailView"
-                android:background="@color/bg_primary"
-                android:visibility="gone"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="match_parent"
+                android:background="@color/bg_primary"
+                android:orientation="vertical"
+                android:visibility="gone">
+
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:background="@color/bg_surface"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:background="@color/bg_surface"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
                     android:paddingHorizontal="8dp">
+
                     <ImageButton
                         android:id="@+id/btnDetailBack"
-                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:src="@drawable/ic_back"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Quay lại"
-                        app:tint="@color/text_primary"/>
+                        android:src="@drawable/ic_back"
+                        app:tint="@color/text_primary" />
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
-                        android:ellipsize="end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:background="@drawable/bg_crimson_pill"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:text="CHI TIẾT"
+                        android:textColor="@color/on_accent"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+
+                    <TextView
                         android:id="@+id/tvRemoteStoryTitle"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="6dp"
-                        android:layout_marginRight="6dp"
-                        android:text="Chi tiết truyện"
-                        android:maxLines="1"
+                        android:layout_marginHorizontal="8dp"
                         android:layout_weight="1"
-                        android:layout_marginHorizontal="6dp"/>
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Chi tiết truyện"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
                     <ImageButton
                         android:id="@+id/btnDetailRefresh"
-                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:src="@drawable/ic_refresh"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Tải lại"
-                        app:tint="@color/text_secondary"/>
+                        android:src="@drawable/ic_refresh"
+                        app:tint="@color/text_secondary" />
+
                     <ImageButton
                         android:id="@+id/btnDetailMark"
-                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:layout_width="40dp"
                         android:layout_height="40dp"
-                        android:src="@drawable/ic_more_vert"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Đánh dấu truyện"
-                        app:tint="@color/text_secondary"/>
+                        android:src="@drawable/ic_more_vert"
+                        app:tint="@color/text_secondary" />
                 </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/stroke_subtle" />
+
                 <ProgressBar
                     android:id="@+id/detailLoading"
-                    android:visibility="gone"
+                    style="?android:attr/progressBarStyleHorizontal"
                     android:layout_width="match_parent"
                     android:layout_height="3dp"
                     android:indeterminate="true"
-                    style="?android:attr/progressBarStyleHorizontal"/>
+                    android:indeterminateTint="@color/accent_crimson"
+                    android:visibility="gone" />
+
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="12dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_margin="12dp">
+                    android:layout_margin="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
                     <LinearLayout
-                        android:gravity="top"
-                        android:orientation="horizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content">
-                        <ImageView
-                            android:id="@+id/ivRemoteCover"
-                            android:background="@color/bg_surface_alt"
-                            android:layout_width="96dp"
-                            android:layout_height="60dp"
-                            android:src="@drawable/ic_book_audio"
-                            android:scaleType="centerCrop"/>
+                        android:layout_height="wrap_content"
+                        android:gravity="top"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="86dp"
+                            android:layout_height="116dp"
+                            app:cardBackgroundColor="@color/bg_poster_placeholder"
+                            app:cardCornerRadius="10dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="@color/stroke_subtle"
+                            app:strokeWidth="1dp">
+
+                            <ImageView
+                                android:id="@+id/ivRemoteCover"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:scaleType="centerCrop"
+                                android:src="@drawable/bg_poster_placeholder" />
+                        </com.google.android.material.card.MaterialCardView>
+
                         <LinearLayout
-                            android:orientation="vertical"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
                             android:layout_weight="1"
-                            android:layout_marginStart="12dp">
+                            android:orientation="vertical">
+
                             <TextView
-                                android:textSize="15sp"
-                                android:textStyle="bold"
-                                android:textColor="@color/text_primary"
                                 android:id="@+id/tvRemoteTitleFull"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"/>
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="3"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
                             <TextView
-                                android:textSize="11sp"
-                                android:textColor="@color/accent_purple_light"
                                 android:id="@+id/tvRemoteTags"
-                                android:visibility="gone"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"/>
+                                android:layout_marginTop="5dp"
+                                android:textColor="@color/accent_crimson_light"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
                             <TextView
-                                android:textSize="12sp"
-                                android:textColor="@color/text_secondary"
                                 android:id="@+id/tvRemoteMeta"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"/>
+                                android:layout_marginTop="5dp"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>
+
                     <LinearLayout
-                        android:orientation="vertical"
                         android:id="@+id/layoutRemoteDesc"
-                        android:background="@color/bg_surface_alt"
-                        android:padding="10dp"
-                        android:focusable="true"
-                        android:clickable="true"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp">
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_surface_alt_rounded"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:padding="10dp">
+
                         <TextView
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:ellipsize="end"
                             android:id="@+id/tvRemoteDescription"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:lineSpacingMultiplier="1.25"
+                            android:maxLines="3"
                             android:text="Đang tải giới thiệu..."
-                            android:maxLines="4"
-                            android:lineSpacingMultiplier="1.25"/>
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp" />
+
                         <TextView
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/accent_purple_light"
                             android:id="@+id/tvReadFullDesc"
-                            android:visibility="gone"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Xem đầy đủ giới thiệu ▾"/>
+                            android:text="Xem đầy đủ giới thiệu ▾"
+                            android:textColor="@color/accent_crimson_light"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
                     </LinearLayout>
+
                     <LinearLayout
-                        android:orientation="horizontal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp">
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
                         <com.google.android.material.button.MaterialButton
-                            android:textSize="12sp"
                             android:id="@+id/btnPlayNowStory"
-                            android:paddingLeft="6dp"
-                            android:paddingRight="6dp"
                             android:layout_width="0dp"
                             android:layout_height="40dp"
-                            android:text="Nghe ngay"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
                             android:layout_marginEnd="6dp"
-                            android:paddingHorizontal="6dp"/>
-                        <com.google.android.material.button.MaterialButton
-                            android:textSize="12sp"
-                            android:id="@+id/btnDownloadAllStory"
-                            android:paddingLeft="6dp"
-                            android:paddingRight="6dp"
-                            android:layout_width="0dp"
-                            android:layout_height="40dp"
-                            android:text="Tải trọn bộ"
                             android:layout_weight="1"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:paddingHorizontal="6dp"
-                            style="@style/Widget.Material3.Button.TonalButton"/>
+                            android:text="Nghe ngay"
+                            android:textColor="@color/on_accent"
+                            android:textSize="12sp"
+                            app:backgroundTint="@color/accent_crimson"
+                            app:cornerRadius="20dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnDownloadAllStory"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="40dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:text="Tải trọn bộ"
+                            android:textSize="12sp"
+                            app:cornerRadius="20dp" />
                     </LinearLayout>
+
                     <LinearLayout
-                        android:orientation="horizontal"
                         android:id="@+id/storySelectToolsRow"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp">
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
                         <com.google.android.material.button.MaterialButton
-                            android:textSize="12sp"
                             android:id="@+id/btnSelectRange"
-                            android:paddingLeft="6dp"
-                            android:paddingRight="6dp"
+                            style="@style/Widget.Material3.Button.TonalButton"
                             android:layout_width="0dp"
-                            android:layout_height="38dp"
-                            android:text="Chọn khoảng"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
+                            android:layout_height="36dp"
                             android:layout_marginEnd="6dp"
-                            android:paddingHorizontal="6dp"
-                            style="@style/Widget.Material3.Button.TonalButton"/>
-                        <com.google.android.material.button.MaterialButton
-                            android:textSize="12sp"
-                            android:id="@+id/btnToggleSelectAll"
-                            android:paddingLeft="6dp"
-                            android:paddingRight="6dp"
-                            android:layout_width="0dp"
-                            android:layout_height="38dp"
-                            android:text="Chọn hết"
                             android:layout_weight="1"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:paddingHorizontal="6dp"
-                            style="@style/Widget.Material3.Button.OutlinedButton"/>
+                            android:text="Chọn khoảng"
+                            android:textSize="12sp"
+                            app:cornerRadius="18dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnToggleSelectAll"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="36dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="6dp"
+                            android:text="Chọn hết"
+                            android:textSize="12sp"
+                            app:cornerRadius="18dp"
+                            app:strokeColor="@color/stroke_subtle" />
                     </LinearLayout>
                 </LinearLayout>
+
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvRemoteChapters"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:paddingBottom="12dp"
-                    android:clipToPadding="false"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
                     android:layout_weight="1"
-                    android:paddingHorizontal="12dp"/>
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="12dp"
+                    android:paddingBottom="12dp" />
+
                 <LinearLayout
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
                     android:id="@+id/selectionActionBar"
-                    android:background="@color/bg_surface_alt"
-                    android:paddingLeft="14dp"
-                    android:paddingRight="14dp"
-                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:paddingHorizontal="14dp">
+                    android:background="@color/bg_surface_alt"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp"
+                    android:visibility="gone">
+
                     <TextView
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:id="@+id/tvSelectedCount"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:text="Đã chọn 0 tập"
-                        android:layout_weight="1"/>
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnClearSelection"
+                        style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Bỏ chọn"
-                        style="@style/Widget.Material3.Button.TextButton"/>
+                        android:textColor="@color/text_secondary" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnDownloadSelected"
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
-                        android:text="Tải đã chọn"
+                        android:layout_marginStart="6dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:layout_marginStart="6dp"/>
+                        android:text="Tải đã chọn"
+                        android:textColor="@color/on_accent"
+                        app:cornerRadius="20dp" />
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
+
+        <!-- TAB 2: OFFLINE & RECENT -->
         <LinearLayout
-            android:orientation="vertical"
             android:id="@+id/offlineContainer"
-            android:visibility="gone"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
             <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@color/bg_surface"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:background="@color/bg_surface"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
                 android:paddingHorizontal="12dp">
+
                 <ImageButton
                     android:id="@+id/btnOfflineBack"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:visibility="gone"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:src="@drawable/ic_back"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Quay lại"
-                    app:tint="@color/text_primary"/>
+                    android:src="@drawable/ic_back"
+                    android:visibility="gone"
+                    app:tint="@color/text_primary" />
+
                 <TextView
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_primary"
-                    android:ellipsize="end"
                     android:id="@+id/tvOfflineHeader"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="Đang nghe &amp; Xem"
-                    android:maxLines="1"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:layout_marginStart="6dp"/>
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Đang nghe &amp; Xem"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
                 <ImageButton
                     android:id="@+id/btnOfflineTimer"
-                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:src="@drawable/ic_timer"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Hẹn giờ tắt"
-                    app:tint="@color/text_secondary"/>
+                    android:src="@drawable/ic_timer"
+                    app:tint="@color/text_secondary" />
+
                 <ImageButton
                     android:id="@+id/btnAddFolder"
-                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:src="@drawable/ic_folder_add"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Thêm thư mục"
-                    app:tint="@color/accent_purple_light"/>
+                    android:src="@drawable/ic_folder_add"
+                    app:tint="@color/accent_crimson_light" />
+
                 <ImageButton
                     android:id="@+id/btnRefreshLibrary"
-                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:src="@drawable/ic_refresh"
+                    android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="Làm mới"
-                    app:tint="@color/text_secondary"/>
+                    android:src="@drawable/ic_refresh"
+                    app:tint="@color/text_secondary" />
             </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/stroke_subtle" />
+
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1">
+
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvStories"
-                    android:padding="12dp"
-                    android:clipToPadding="false"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"/>
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:padding="12dp" />
+
                 <LinearLayout
+                    android:id="@+id/offlineEmptyState"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:id="@+id/offlineEmptyState"
                     android:padding="28dp"
-                    android:visibility="gone"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
+                    android:visibility="gone">
+
                     <ImageView
                         android:layout_width="56dp"
                         android:layout_height="56dp"
                         android:src="@drawable/ic_book_audio"
-                        app:tint="@color/accent_purple_light"/>
+                        app:tint="@color/accent_crimson_light" />
+
                     <TextView
-                        android:textSize="17sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
-                        android:text="Chưa có truyện hoặc phim nào"/>
+                        android:text="Chưa có truyện hoặc phim nào"
+                        android:textColor="@color/text_primary"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="13sp"
-                        android:textColor="@color/text_secondary"
-                        android:gravity="center"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Mở bất kỳ truyện hoặc phim ngắn nào ở Kho truyện / Nguồn Free — sẽ tự lưu vào đây để bạn nghe hoặc xem tiếp."/>
+                        android:gravity="center"
+                        android:text="Mở bất kỳ truyện hoặc phim ngắn nào ở Kho truyện / Nguồn Free — sẽ tự lưu vào đây để bạn nghe hoặc xem tiếp."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
                     <LinearLayout
-                        android:orientation="horizontal"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp">
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal">
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnEmptyGoCatalog"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Mở Kho truyện"
                             android:layout_marginEnd="10dp"
-                            style="@style/Widget.Material3.Button.OutlinedButton"/>
+                            android:text="Mở Kho truyện"
+                            app:cornerRadius="20dp"
+                            app:strokeColor="@color/accent_crimson" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnEmptyPickFolder"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Chọn thư mục"/>
+                            android:text="Chọn thư mục"
+                            android:textColor="@color/on_accent"
+                            app:cornerRadius="20dp" />
                     </LinearLayout>
                 </LinearLayout>
+
                 <LinearLayout
-                    android:orientation="vertical"
                     android:id="@+id/chapterListContainer"
-                    android:background="@color/bg_primary"
-                    android:visibility="gone"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent">
+                    android:layout_height="match_parent"
+                    android:background="@color/bg_primary"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
                     <LinearLayout
-                        android:orientation="vertical"
-                        android:background="@drawable/bg_card"
-                        android:padding="14dp"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_margin="12dp">
+                        android:layout_margin="12dp"
+                        android:background="@drawable/bg_card"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
                         <TextView
-                            android:textSize="16sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary"
                             android:id="@+id/tvStoryDetailTitle"
                             android:layout_width="match_parent"
-                            android:layout_height="wrap_content"/>
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/text_primary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+
                         <TextView
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
                             android:id="@+id/tvStoryDetailMeta"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"/>
-                        <TextView
-                            android:textSize="12sp"
+                            android:layout_marginTop="4dp"
                             android:textColor="@color/text_secondary"
-                            android:ellipsize="end"
+                            android:textSize="12sp" />
+
+                        <TextView
                             android:id="@+id/tvOfflineStoryDesc"
-                            android:background="@color/bg_surface_alt"
-                            android:padding="10dp"
-                            android:visibility="gone"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_surface_alt_rounded"
+                            android:ellipsize="end"
+                            android:lineSpacingMultiplier="1.25"
                             android:maxLines="5"
-                            android:lineSpacingMultiplier="1.25"/>
+                            android:padding="10dp"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnResumeStory"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Nghe tiếp"/>
+                            android:text="Nghe tiếp"
+                            android:textColor="@color/on_accent"
+                            app:cornerRadius="20dp" />
                     </LinearLayout>
+
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/rvChapters"
-                        android:paddingLeft="12dp"
-                        android:paddingRight="12dp"
-                        android:paddingBottom="12dp"
-                        android:clipToPadding="false"
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
                         android:layout_weight="1"
-                        android:paddingHorizontal="12dp"/>
+                        android:clipToPadding="false"
+                        android:paddingHorizontal="12dp"
+                        android:paddingBottom="12dp" />
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>
+
+        <!-- TAB 3: SETTINGS -->
         <ScrollView
             android:id="@+id/settingsContainer"
-            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:fillViewport="true">
+            android:fillViewport="true"
+            android:visibility="gone">
+
             <LinearLayout
-                android:orientation="vertical"
-                android:padding="16dp"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
                 <TextView
-                    android:textSize="22sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_primary"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Cài đặt"/>
+                    android:text="Cài đặt"
+                    android:textColor="@color/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <!-- Theme Card -->
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="16dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp">
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Kết nối kho truyện"/>
+                        android:text="Giao diện (Sáng / Tối)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="13sp"
-                        android:textColor="@color/accent_purple_light"
+                        android:id="@+id/tvSettingsThemeDesc"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Đang dùng giao diện tối (#0B0B0F)"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switchDarkTheme"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Chế độ nền tối (Dark Mode)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Kết nối kho truyện"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
                         android:id="@+id/tvSessionStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Trạng thái: Đang kiểm tra..."/>
+                        android:text="Trạng thái: Đang kiểm tra..."
+                        android:textColor="@color/accent_crimson_light"
+                        android:textSize="13sp" />
                 </LinearLayout>
+
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="16dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp">
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Chế độ nghe truyện"/>
+                        android:text="Chế độ nghe truyện"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
                         android:id="@+id/tvSettingsPlaybackModeDesc"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Mặc định: Nghe trực tuyến ngay, không tự tải file về máy."/>
+                        android:text="Mặc định: Nghe trực tuyến ngay, không tự tải file về máy."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/switchAutoDownload"
                         android:layout_width="match_parent"
@@ -869,236 +1199,280 @@
                         android:layout_marginTop="8dp"
                         android:text="Tự động tải về máy khi nghe"
                         android:textColor="@color/text_primary"
-                        android:textSize="13sp"/>
+                        android:textSize="13sp" />
                 </LinearLayout>
+
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="16dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp">
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Hẹn giờ tắt (Sleep Timer)"/>
+                        android:text="Hẹn giờ tắt (Sleep Timer)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
                         android:id="@+id/tvSettingsTimerStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Đang tắt"/>
+                        android:text="Đang tắt"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSettingsTimer"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:text="Đặt hẹn giờ tắt"
-                        style="@style/Widget.Material3.Button.OutlinedButton"/>
+                        app:cornerRadius="20dp"
+                        app:strokeColor="@color/stroke_subtle" />
                 </LinearLayout>
+
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="16dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp">
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Thư mục lưu &amp; quét Audio Offline"/>
+                        android:text="Thư mục lưu &amp; quét Audio Offline"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
                         android:id="@+id/tvAppDownloadPath"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"/>
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
                     <LinearLayout
-                        android:orientation="vertical"
                         android:id="@+id/layoutSafFolders"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"/>
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSettingsAddFolder"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:text="Thêm thư mục audio trên điện thoại"
-                        style="@style/Widget.Material3.Button.OutlinedButton"/>
+                        app:cornerRadius="20dp"
+                        app:strokeColor="@color/stroke_subtle" />
                 </LinearLayout>
+
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="16dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp">
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Thiết bị đang cài"/>
+                        android:text="Thiết bị đang cài"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
                         android:id="@+id/tvSettingsDevicesSummary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Đang tải thống kê thiết bị..."/>
+                        android:text="Đang tải thống kê thiết bị..."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
                     <TextView
-                        android:textSize="12sp"
-                        android:textColor="@color/accent_purple_light"
                         android:id="@+id/tvSettingsDevicesList"
-                        android:visibility="gone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"/>
+                        android:layout_marginTop="6dp"
+                        android:textColor="@color/accent_crimson_light"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnRefreshDevices"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:text="Làm mới danh sách máy"
-                        style="@style/Widget.Material3.Button.OutlinedButton"/>
+                        app:cornerRadius="20dp"
+                        app:strokeColor="@color/stroke_subtle" />
                 </LinearLayout>
+
                 <LinearLayout
-                    android:orientation="vertical"
-                    android:background="@drawable/bg_card"
-                    android:padding="16dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp">
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
                     <TextView
-                        android:textSize="16sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/text_primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Cập nhật ứng dụng"/>
+                        android:text="Cập nhật ứng dụng"
+                        android:textColor="@color/text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
                     <TextView
-                        android:textSize="12sp"
-                        android:textColor="@color/text_secondary"
                         android:id="@+id/tvSettingsUpdateStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Phiên bản hiện tại: v2.1.0"/>
+                        android:text="Phiên bản hiện tại: v2.4.0"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnCheckUpdate"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:text="Kiểm tra cập nhật"
-                        style="@style/Widget.Material3.Button.OutlinedButton"/>
+                        app:cornerRadius="20dp"
+                        app:strokeColor="@color/stroke_subtle" />
                 </LinearLayout>
+
                 <TextView
-                    android:textSize="12sp"
-                    android:textColor="@color/text_muted"
-                    android:gravity="center"
                     android:id="@+id/tvVersionInfo"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:layout_marginBottom="16dp"
-                    android:text="Truyện Audio v2.1.0"/>
+                    android:gravity="center"
+                    android:text="Truyện Audio v2.4.0"
+                    android:textColor="@color/text_muted"
+                    android:textSize="12sp" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/stroke_subtle" />
+
+    <!-- MINI PLAYER -->
     <LinearLayout
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
         android:id="@+id/miniPlayerCard"
-        android:background="@color/bg_surface_alt"
-        android:paddingLeft="12dp"
-        android:paddingTop="8dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="8dp"
-        android:focusable="true"
-        android:visibility="gone"
-        android:clickable="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/bg_surface"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
         android:minHeight="64dp"
+        android:orientation="horizontal"
         android:paddingHorizontal="12dp"
-        android:paddingVertical="8dp">
+        android:paddingVertical="8dp"
+        android:visibility="gone">
+
         <ImageView
-            android:background="@drawable/bg_card"
-            android:padding="7dp"
             android:layout_width="38dp"
             android:layout_height="38dp"
+            android:background="@drawable/bg_surface_alt_rounded"
+            android:padding="7dp"
             android:src="@drawable/ic_book_audio"
-            app:tint="@color/accent_purple_light"/>
+            app:tint="@color/accent_crimson_light" />
+
         <LinearLayout
-            android:orientation="vertical"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="10dp"
-            android:layout_marginRight="10dp"
+            android:layout_marginHorizontal="10dp"
             android:layout_weight="1"
-            android:layout_marginHorizontal="10dp">
+            android:orientation="vertical">
+
             <TextView
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:ellipsize="end"
                 android:id="@+id/tvMiniChapter"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Chưa phát"
-                android:maxLines="2"/>
-            <TextView
-                android:textSize="11sp"
-                android:textColor="@color/text_secondary"
                 android:ellipsize="end"
+                android:maxLines="2"
+                android:text="Chưa phát"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/tvMiniStory"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:maxLines="2"/>
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
         </LinearLayout>
+
         <TextView
-            android:textSize="11sp"
-            android:textColor="@color/text_secondary"
             android:id="@+id/tvMiniTime"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
             android:text="00:00"
-            android:layout_marginEnd="6dp"/>
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
         <ImageButton
             android:id="@+id/btnMiniPlayPause"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:src="@drawable/ic_play"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_crimson_circle"
             android:contentDescription="Phát/Tạm dừng"
-            app:tint="@color/text_primary"/>
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_play"
+            app:tint="@color/on_accent" />
+
         <ImageButton
             android:id="@+id/btnMiniNext"
-            android:background="?attr/selectableItemBackgroundBorderless"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:src="@drawable/ic_next"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Tập tiếp"
-            app:tint="@color/text_secondary"/>
+            android:src="@drawable/ic_next"
+            app:tint="@color/text_secondary" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/stroke_subtle" />
+
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
-        android:background="@color/bg_surface"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:itemIconTint="@color/accent_purple_light"
-        app:itemTextColor="@color/text_primary"
-        app:menu="@menu/bottom_nav_menu"/>
+        android:background="@color/bg_surface"
+        app:itemIconTint="@color/selector_bottom_nav"
+        app:itemTextColor="@color/selector_bottom_nav"
+        app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>

@@ -34,7 +34,7 @@
             android:name=".ui.VideoPlayerActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
             android:exported="false"
-            android:theme="@style/Theme.TruyenAudio" />
+            android:theme="@style/Theme.TruyenAudio.VideoPlayer" />
 
         <service
             android:name=".service.OfflinePlaybackService"
